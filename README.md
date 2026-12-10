@@ -15,7 +15,7 @@ qnx build
 file build/hello
 ```
 
-The output is an AArch64 QNX executable for a compatible QNX OS 8.0 target. This checkout also contains the [verified hello-world project](hello-world/qnx.yaml). After `qnx up`, use `cd hello-world && qnx build` to rebuild it.
+The output is an AArch64 QNX executable for a compatible QNX OS 8.0 target. `qnx init` scaffolds the project from the [packaged hello-world template](src/qnx_cli/templates/hello-world).
 
 Setup can run from any directory. On a Lima-backed setup, give the build guest access to the projects you want to build using the mount instructions below. You can select an existing build environment explicitly:
 

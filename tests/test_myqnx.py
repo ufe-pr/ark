@@ -11,10 +11,9 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-import fetch_qsc_linux
-from fetch_qsc_linux import InstallerInfo
 from qnx_cli import cli
-from qnx_cli.provisioning import myqnx
+from qnx_cli.provisioning import fetch_qsc_linux, myqnx
+from qnx_cli.provisioning.fetch_qsc_linux import InstallerInfo
 
 runner = CliRunner()
 CREDENTIALS = ("test@example.invalid", "test-secret")

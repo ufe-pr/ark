@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Crawl qnx.com and download the latest QNX Software Center Linux installer."""
 
 from __future__ import annotations
@@ -15,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from qnx_auth import (
+from .qnx_auth import (
     QNX_BASE_URL,
     LinkParser,
     add_auth_args,

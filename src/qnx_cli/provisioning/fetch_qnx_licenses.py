@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Log into myQNX, open the License Manager, and extract license keys."""
 
 from __future__ import annotations
@@ -15,7 +14,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Optional
 
-from qnx_auth import (
+from .qnx_auth import (
     QNX_BASE_URL,
     LinkParser,
     add_auth_args,

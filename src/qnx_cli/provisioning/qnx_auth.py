@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared authentication, credential persistence, and HTTP helpers for myQNX."""
 
 from __future__ import annotations

@@ -14,7 +14,6 @@ qnx = "qnx_cli.cli:main"
 
 [tool.setuptools]
 packages = ["qnx_cli", "qnx_cli.provisioning"]
-py-modules = ["qnx_auth", "fetch_qnx_licenses", "fetch_qsc_linux"]
 
 [tool.setuptools.package-dir]
 qnx_cli = "src/qnx_cli"

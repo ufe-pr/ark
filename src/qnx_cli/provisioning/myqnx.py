@@ -7,13 +7,14 @@ import re
 import tempfile
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
-from collections.abc import Callable
 
-from fetch_qnx_licenses import LicenseEntry, fetch_licenses
-from fetch_qsc_linux import InstallerInfo, discover_linux_installer, download_installer
-from qnx_auth import (
+from ..environment import EnvironmentError
+from .fetch_qnx_licenses import LicenseEntry, fetch_licenses
+from .fetch_qsc_linux import InstallerInfo, discover_linux_installer, download_installer
+from .qnx_auth import (
     DEFAULT_USER_AGENT,
     PoliteOpener,
     authenticate,
@@ -22,7 +23,6 @@ from qnx_auth import (
     save_credentials,
 )
 
-from ..environment import EnvironmentError
 
 _ACCOUNT_HOSTS = {"qnx.com", "www.qnx.com"}
 _DOWNLOAD_HOST = "support7.qnx.com"
