@@ -7,16 +7,20 @@ name = "qnx-cli"
 version = "0.1.0"
 description = "Build QNX projects with an existing QNX SDP"
 requires-python = ">=3.11"
-dependencies = ["typer>=0.12", "pydantic>=2,<3", "ruamel.yaml>=0.18", "rich>=13"]
+dependencies = ["typer>=0.12", "pydantic>=2,<3", "ruamel.yaml>=0.18", "rich>=13", "questionary>=2,<3"]
 
 [project.scripts]
 qnx = "qnx_cli.cli:main"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.setuptools]
+packages = ["qnx_cli", "qnx_cli.provisioning"]
+py-modules = ["qnx_auth", "fetch_qnx_licenses", "fetch_qsc_linux"]
+
+[tool.setuptools.package-dir]
+qnx_cli = "src/qnx_cli"
 
 [tool.setuptools.package-data]
-qnx_cli = ["templates/lima.yaml", "templates/hello-world/*", "strategies/builtins/*/*.py"]
+qnx_cli = ["templates/lima.yaml", "templates/hello-world/*", "templates/cmake/*.cmake", "strategies/builtins/*/*.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

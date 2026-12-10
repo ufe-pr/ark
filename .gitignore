@@ -7,3 +7,4 @@ dist/
 *.run
 *.part
 .qnx/config/local.yaml
+myqnx_credentials.json

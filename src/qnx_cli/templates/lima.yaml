@@ -1,5 +1,5 @@
 base:
-  - template:_images/ubuntu-22.04
+  - template:_images/debian-12
 vmType: vz
 arch: aarch64
 vmOpts:
@@ -11,6 +11,4 @@ disk: 30GiB
 containerd:
   system: false
   user: false
-mounts:
-  - location: /absolute/path/to/project-parent
-    writable: true
+mounts: []

@@ -112,6 +112,8 @@ def download_installer(
     installer: InstallerInfo,
     output_path: Path,
     make_executable: bool = True,
+    *,
+    show_progress: bool = True,
 ) -> Path:
     """Download the installer binary using the authenticated session and verify it."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -158,13 +160,14 @@ def download_installer(
                     out_file.write(chunk)
                     md5_hasher.update(chunk)
                     downloaded += len(chunk)
-                    _print_progress(downloaded, total_bytes)
+                    if show_progress:
+                        _print_progress(downloaded, total_bytes)
         except Exception:
             if part_path.exists():
                 part_path.unlink()
             raise
 
-        if sys.stderr.isatty():
+        if show_progress and sys.stderr.isatty():
             sys.stderr.write("\n")
 
     if downloaded == 0:

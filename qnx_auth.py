@@ -11,7 +11,9 @@ import netrc
 import os
 import random
 import re
+import stat
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -201,12 +203,19 @@ def default_creds_path(cli_path: Optional[Path] = None) -> Path:
 
 def load_saved_credentials(creds_path: Path) -> Optional[tuple[str, str]]:
     """Load persisted raw myQNX credentials from a JSON file if present."""
-    if not creds_path.exists():
-        return None
     try:
-        data = json.loads(creds_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise RuntimeError(f"Failed to read credentials file {creds_path}: {exc}") from exc
+        fd = os.open(creds_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, encoding="utf-8") as handle:
+            info = os.fstat(handle.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+                raise RuntimeError("The credentials file must be private and owned by this user.")
+            data = json.load(handle)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        raise RuntimeError(f"Failed to read credentials file {creds_path}.") from None
+    if not isinstance(data, dict):
+        raise RuntimeError(f"Invalid credentials file {creds_path}.")
 
     username = data.get("username")
     password = data.get("password")
@@ -217,19 +226,20 @@ def load_saved_credentials(creds_path: Path) -> Optional[tuple[str, str]]:
 
 def save_credentials(creds_path: Path, username: str, password: str) -> None:
     """Persist raw myQNX credentials atomically with 0600 permissions."""
-    creds_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = creds_path.with_name(f"{creds_path.name}.tmp")
+    creds_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     payload = json.dumps({"username": username, "password": password}, indent=2) + "\n"
 
-    fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=creds_path.parent, prefix=".myqnx-", delete=False
+    ) as handle:
+        temp_path = Path(handle.name)
+        try:
+            os.fchmod(handle.fileno(), 0o600)
             handle.write(payload)
-        os.chmod(tmp_path, 0o600)
-        os.replace(tmp_path, creds_path)
-    except Exception:
-        tmp_path.unlink(missing_ok=True)
-        raise
+            handle.close()
+            temp_path.replace(creds_path)
+        finally:
+            temp_path.unlink(missing_ok=True)
 
 
 def resolve_credentials(

@@ -9,7 +9,7 @@ import secrets
 import subprocess
 import tempfile
 from pathlib import Path, PurePosixPath
-from typing import Literal, Self, Sequence
+from typing import BinaryIO, Literal, Self, Sequence
 
 from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 from ruamel.yaml import YAML
@@ -102,6 +102,8 @@ def run(
     *,
     cwd: Path | None = None,
     capture: bool = False,
+    stdin: BinaryIO | None = None,
+    input_text: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     if instance is None:
         command = list(argv)
@@ -112,6 +114,8 @@ def run(
             command,
             cwd=cwd if instance is None else None,
             capture_output=capture,
+            stdin=stdin,
+            input=input_text,
             text=True,
             errors="replace",
             check=False,
