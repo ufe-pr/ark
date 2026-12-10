@@ -1,0 +1,18 @@
+base:
+  - template:_images/debian-12
+
+vmType: "vz"
+rosetta:
+  enabled: true
+  binfmt: true
+
+disk: "10GiB"
+
+containerd:
+  system: false
+  user: false
+
+additionalDisks:
+  - name: "build-sdk"
+    format: true
+    fsType: "ext4"

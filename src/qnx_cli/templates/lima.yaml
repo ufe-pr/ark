@@ -1,0 +1,16 @@
+base:
+  - template:_images/ubuntu-22.04
+vmType: vz
+arch: aarch64
+vmOpts:
+  vz:
+    rosetta:
+      enabled: true
+      binfmt: true
+disk: 30GiB
+containerd:
+  system: false
+  user: false
+mounts:
+  - location: /absolute/path/to/project-parent
+    writable: true

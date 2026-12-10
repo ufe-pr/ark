@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qnx-cli"
+version = "0.1.0"
+description = "Build QNX projects with an existing QNX SDP"
+requires-python = ">=3.11"
+dependencies = ["typer>=0.12", "pydantic>=2,<3", "ruamel.yaml>=0.18", "rich>=13"]
+
+[project.scripts]
+qnx = "qnx_cli.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+qnx_cli = ["templates/lima.yaml", "templates/hello-world/*", "strategies/builtins/*/*.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: requires an actual QNX SDP"]

@@ -1,0 +1,11 @@
+version: 1
+project:
+  name: hello-world
+toolchain:
+  sdp: "8.0"
+  architecture: aarch64le
+build:
+  strategy: qcc
+  args:
+    source: main.c
+    output: build/hello
