@@ -11,7 +11,8 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from qnx_cli import cli
+from qnx_cli.cli import app
+from qnx_cli.commands import up as setup_command
 from qnx_cli.provisioning import fetch_qsc_linux, myqnx
 from qnx_cli.provisioning.fetch_qsc_linux import InstallerInfo
 
@@ -61,17 +62,17 @@ def test_prompted_credentials_are_saved_only_on_success_and_unless_opted_out(
         def isatty(self):
             return True
 
-    monkeypatch.setattr(cli.sys, "stdin", Terminal())
+    monkeypatch.setattr(setup_command.sys, "stdin", Terminal())
     responses = iter(CREDENTIALS)
-    monkeypatch.setattr(cli.typer, "prompt", lambda *args, **kwargs: next(responses))
+    monkeypatch.setattr(setup_command.typer, "prompt", lambda *args, **kwargs: next(responses))
     monkeypatch.setattr(myqnx, "check_entitlements", lambda credentials: (0, 0))
     with pytest.raises(typer.Exit):
-        cli.up(check_entitlement=True, no_save_credentials=choice)
+        setup_command.up(check_entitlement=True, no_save_credentials=choice)
     assert not credential_path.exists()
 
     responses = iter(CREDENTIALS)
     monkeypatch.setattr(myqnx, "check_entitlements", lambda credentials: (1, 1))
-    cli.up(check_entitlement=True, no_save_credentials=choice)
+    setup_command.up(check_entitlement=True, no_save_credentials=choice)
     assert myqnx.saved_credentials() == (None if choice else CREDENTIALS)
 
 
@@ -83,7 +84,7 @@ def test_entitlement_command_reuses_saved_login_without_printing_it(credential_p
         return 1, 1
 
     monkeypatch.setattr(myqnx, "check_entitlements", check)
-    result = runner.invoke(cli.app, ["up", "--check-entitlement"])
+    result = runner.invoke(app, ["up", "--check-entitlement"])
     assert result.exit_code == 0, result.output
     assert "1 deployed" in result.output
     assert all(secret not in result.output for secret in CREDENTIALS)

@@ -48,6 +48,8 @@ Automatic compiler runtime setup covers Debian 12 and Ubuntu 22.04 guests with R
 
 For Lima builds, add a writable mount for the project parent to the instance configuration and restart the guest. Use the same absolute path on the Mac and in Linux. `qnx build` checks that access before invoking the compiler.
 
+Run `qnx env shell` after `qnx up` to open Bash with the saved SDP environment loaded. With Lima, it starts the saved guest if needed and opens in your guest home directory. On native Linux, it starts in your current directory. Type `exit` to return to your previous shell.
+
 For a fresh install, accept and deploy the SDP 8 entitlement in myQNX. Run `qnx up` and review the installer agreement when prompted. When QSC is missing, the wizard downloads the official Linux installer to `~/Downloads` or reuses the matching verified copy there. Supply an existing installer with `--installer` if it is stored elsewhere:
 
 ```sh

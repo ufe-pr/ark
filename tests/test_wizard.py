@@ -8,7 +8,7 @@ from subprocess import CompletedProcess, run
 import pytest
 import typer
 
-from qnx_cli import cli
+from qnx_cli.commands import up as setup_command
 from qnx_cli.environment import BuildEnvironment
 from qnx_cli.provisioning import myqnx, qsc_runner, software_center
 from qnx_cli.provisioning.setup import LimaSelection, MissingSdp
@@ -21,7 +21,7 @@ class Terminal(io.StringIO):
 
 
 def test_first_wizard_run_creates_managed_guest_without_prompt(monkeypatch):
-    monkeypatch.setattr(cli.sys, "stdin", Terminal())
+    monkeypatch.setattr(setup_command.sys, "stdin", Terminal())
     calls = []
 
     def ensure(*, instance, sdp_root):
@@ -30,18 +30,18 @@ def test_first_wizard_run_creates_managed_guest_without_prompt(monkeypatch):
             raise LimaSelection([])
         raise MissingSdp(instance, "aarch64", sdp_root)
 
-    monkeypatch.setattr(cli, "ensure_environment", ensure)
-    monkeypatch.setattr(cli, "create_lima", lambda name: calls.append(f"created {name}"))
-    monkeypatch.setattr(cli.typer, "confirm", lambda *_a, **_kw: pytest.fail("VM creation asked for confirmation"))
+    monkeypatch.setattr(setup_command, "ensure_environment", ensure)
+    monkeypatch.setattr(setup_command, "create_lima", lambda name: calls.append(f"created {name}"))
+    monkeypatch.setattr(setup_command.typer, "confirm", lambda *_a, **_kw: pytest.fail("VM creation asked for confirmation"))
     with pytest.raises(MissingSdp):
-        cli._start_environment(None, None, Wizard(logging.INFO))
+        setup_command._start_environment(None, None, Wizard(logging.INFO))
     assert calls == [None, "created qnx-dev", "qnx-dev"]
 
 
 @pytest.mark.parametrize(("mode", "resume"), [("default", False), ("verbose", False), ("quiet", False), ("default", True)])
 def test_up_from_missing_sdk_runs_install_then_smoke_test(monkeypatch, tmp_path, capsys, mode, resume):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(cli.sys, "stdin", Terminal())
+    monkeypatch.setattr(setup_command.sys, "stdin", Terminal())
     missing = MissingSdp("qnx-dev", "aarch64", None)
     environment = BuildEnvironment(
         backend="lima", instance="qnx-dev", root="/home/build/qnx800",
@@ -74,14 +74,14 @@ def test_up_from_missing_sdk_runs_install_then_smoke_test(monkeypatch, tmp_path,
         record.append(stage)
         return next(stages)
 
-    monkeypatch.setattr(cli, "ensure_environment", ensure_environment)
+    monkeypatch.setattr(setup_command, "ensure_environment", ensure_environment)
     monkeypatch.setattr(BuildEnvironment, "verify_mount", lambda *_: pytest.fail("up inspected the project mount"))
     monkeypatch.setattr(Wizard, "choose", lambda *_: 0)
-    monkeypatch.setattr(cli.typer, "confirm", lambda *_a, **_kw: pytest.fail("setup asked for routine confirmation"))
+    monkeypatch.setattr(setup_command.typer, "confirm", lambda *_a, **_kw: pytest.fail("setup asked for routine confirmation"))
     monkeypatch.setattr(myqnx, "saved_credentials", lambda: ("user", "password"))
     product = "QNX Software Development Platform 8.0 Non-Commercial"
     monkeypatch.setattr(myqnx, "deployed_entitlements", lambda _: [myqnx.LicenseEntry("synthetic-key", product)])
-    monkeypatch.setattr(cli.typer, "prompt", lambda *_a, **_kw: pytest.fail("a single entitlement asked for selection"))
+    monkeypatch.setattr(setup_command.typer, "prompt", lambda *_a, **_kw: pytest.fail("a single entitlement asked for selection"))
     monkeypatch.setattr(myqnx, "prepare_installer", prepare_installer)
     monkeypatch.setattr(software_center, "build_home", lambda _: PurePosixPath("/home/build"))
     monkeypatch.setattr(software_center, "check_destination", lambda *_: None)
@@ -92,7 +92,7 @@ def test_up_from_missing_sdk_runs_install_then_smoke_test(monkeypatch, tmp_path,
         lambda *_: record.append("QSC installer") or qsc_path,
     )
     monkeypatch.setattr(software_center, "qsc_command", qsc)
-    cli.up(installer=installer, verbose=mode == "verbose", quiet=mode == "quiet")
+    setup_command.up(installer=installer, verbose=mode == "verbose", quiet=mode == "quiet")
     installer_stages = [] if resume else ["acquire", "QSC installer"]
     activation_stages = [] if resume else [
         "license synchronization", "license check after synchronization",
@@ -119,9 +119,9 @@ def test_up_from_missing_sdk_runs_install_then_smoke_test(monkeypatch, tmp_path,
 
 @pytest.mark.parametrize("path", ["/opt/custom-sdk", "/opt/custom-sdk/qnxsdp-env.sh", "~/sdk/qnxsdp-env.sh"])
 def test_up_can_point_to_an_existing_sdk(monkeypatch, capsys, path):
-    monkeypatch.setattr(cli.sys, "stdin", Terminal())
+    monkeypatch.setattr(setup_command.sys, "stdin", Terminal())
     monkeypatch.setattr(Wizard, "choose", lambda *_: 1)
-    monkeypatch.setattr(cli.typer, "prompt", lambda *_: path)
+    monkeypatch.setattr(setup_command.typer, "prompt", lambda *_: path)
     monkeypatch.setattr(software_center, "build_home", lambda _: PurePosixPath("/home/build"))
     monkeypatch.setattr(myqnx, "saved_credentials", lambda: pytest.fail("existing SDK attempted to sign in"))
     root = "/home/build/sdk" if path.startswith("~/") else "/opt/custom-sdk"
@@ -134,13 +134,13 @@ def test_up_can_point_to_an_existing_sdk(monkeypatch, capsys, path):
             backend="lima", instance=instance, root=root, script=f"{root}/qnxsdp-env.sh", guest_architecture="aarch64"
         ), "12.2.0"
 
-    monkeypatch.setattr(cli, "ensure_environment", ensure)
-    cli.up()
+    monkeypatch.setattr(setup_command, "ensure_environment", ensure)
+    setup_command.up()
     assert "✓ Verified QNX SDP 8.0" in capsys.readouterr().out
 
 
 def test_up_can_retry_after_canceling_the_sdk_path_prompt(monkeypatch, capsys):
-    monkeypatch.setattr(cli.sys, "stdin", Terminal())
+    monkeypatch.setattr(setup_command.sys, "stdin", Terminal())
     monkeypatch.setattr(Wizard, "choose", lambda *_: 1)
     monkeypatch.setattr(myqnx, "saved_credentials", lambda: pytest.fail("retry attempted to provision"))
 
@@ -159,16 +159,16 @@ def test_up_can_retry_after_canceling_the_sdk_path_prompt(monkeypatch, capsys):
     def cancel(*_):
         raise typer.Abort()
 
-    monkeypatch.setattr(cli, "ensure_environment", ensure)
-    monkeypatch.setattr(cli.typer, "prompt", cancel)
+    monkeypatch.setattr(setup_command, "ensure_environment", ensure)
+    monkeypatch.setattr(setup_command.typer, "prompt", cancel)
     with pytest.raises(typer.Exit) as captured:
-        cli.up()
+        setup_command.up()
     assert captured.value.exit_code == 130
     assert capsys.readouterr().err.endswith("Canceled.\n")
     assert detected == [None]
 
-    monkeypatch.setattr(cli.typer, "prompt", lambda *_: root)
-    cli.up()
+    monkeypatch.setattr(setup_command.typer, "prompt", lambda *_: root)
+    setup_command.up()
     assert detected == [None, None, root]
     assert "✓ Verified QNX SDP 8.0" in capsys.readouterr().out
 
@@ -204,8 +204,8 @@ def test_failed_progress_has_no_completion_mark(capsys):
 def test_choose_between_differently_named_entitlements(monkeypatch, capsys):
     first = myqnx.LicenseEntry("secret-first", "QNX SDP 8.0 Commercial")
     second = myqnx.LicenseEntry("secret-second", "QNX SDP 8.0 Non-Commercial")
-    monkeypatch.setattr(cli.typer, "prompt", lambda *_a, **_kw: 2)
-    assert cli._select_entitlement([first, second], Wizard(logging.INFO)) == second
+    monkeypatch.setattr(setup_command.typer, "prompt", lambda *_a, **_kw: 2)
+    assert setup_command._select_entitlement([first, second], Wizard(logging.INFO)) == second
     output = capsys.readouterr().out
     assert "1. QNX SDP 8.0 Commercial" in output
     assert "2. QNX SDP 8.0 Non-Commercial" in output
@@ -221,8 +221,8 @@ def test_entitlement_with_duplicate_name_uses_hidden_key_prompt(monkeypatch, cap
         assert hide_input
         return second.license_key
 
-    monkeypatch.setattr(cli.typer, "prompt", enter_key)
-    assert cli._select_entitlement([first, second], Wizard(logging.INFO)) == second
+    monkeypatch.setattr(setup_command.typer, "prompt", enter_key)
+    assert setup_command._select_entitlement([first, second], Wizard(logging.INFO)) == second
     assert "secret-" not in capsys.readouterr().out
 
 

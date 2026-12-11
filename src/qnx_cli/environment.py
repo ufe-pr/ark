@@ -53,11 +53,18 @@ class BuildEnvironment(BaseModel):
     def run_qnx(
         self, argv: Sequence[str], *, cwd: Path | None = None, capture: bool = False
     ) -> subprocess.CompletedProcess[str]:
-        return self.run(
-            ["bash", "-c", _QNX_WRAPPER, "qnx-wrapper", self.script, self.root, *argv],
-            cwd=cwd,
-            capture=capture,
-        )
+        return self.run(self._qnx_command(argv), cwd=cwd, capture=capture)
+
+    def open_shell(self) -> subprocess.CompletedProcess[str]:
+        shell = ["bash", "--noprofile", "--norc"]
+        if self.instance is None:
+            return self.run_qnx(shell)
+        guest_shell = ["bash", "-c", 'cd -- "$HOME" && exec "$@"', "qnx-shell", *shell]
+        command = ["limactl", "shell", "--start", "--workdir", "/", self.instance, "--"]
+        return run(None, [*command, *self._qnx_command(guest_shell)])
+
+    def _qnx_command(self, argv: Sequence[str]) -> list[str]:
+        return ["bash", "-c", _QNX_WRAPPER, "qnx-wrapper", self.script, self.root, *argv]
 
     def verify_mount(self, cwd: Path) -> None:
         if self.backend == "native":

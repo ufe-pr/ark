@@ -183,10 +183,10 @@ Optional target support: named targets in YAML with host, user, architecture, op
 |---|---|
 | P0 | `qnx up`, `qnx init`, `qnx build`, minimal `qnx doctor` |
 | P1 | `qnx strategy list`, `qnx strategy inspect ACTION NAME`, `qnx deploy`, `qnx run` |
-| Next | `qnx clean`, `qnx env`, `qnx config show`, `qnx target list/select`, `qnx shell`, `qnx down` |
+| Next | `qnx clean`, `qnx env`, `qnx config show`, `qnx target list/select`, `qnx env shell`, `qnx down` |
 | Later | debug, logs, test, BSP/image, virtual QNX targets, Textual TUI |
 
-`qnx shell` should open the actual build environment with SDP loaded; useful escape hatch. `qnx down` stops managed VM without deleting data. Windows native/WSL2 and Linux ARM are future backend investigations; report unsupported combinations clearly. Do not promise all OS support until tested.
+`qnx env shell` opens the build environment with SDP loaded. `qnx down` stops managed VM without deleting data. Windows native/WSL2 and Linux ARM are future backend investigations; report unsupported combinations clearly. Do not promise all OS support until tested.
 
 ## 11. Eight-hour sprint (engineering time, not download duration)
 

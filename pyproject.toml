@@ -13,7 +13,7 @@ dependencies = ["typer>=0.12", "pydantic>=2,<3", "ruamel.yaml>=0.18", "rich>=13"
 qnx = "qnx_cli.cli:main"
 
 [tool.setuptools]
-packages = ["qnx_cli", "qnx_cli.provisioning"]
+packages = ["qnx_cli", "qnx_cli.commands", "qnx_cli.provisioning"]
 
 [tool.setuptools.package-dir]
 qnx_cli = "src/qnx_cli"
