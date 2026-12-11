@@ -1,5 +1,11 @@
 # QNX CLI implementation status
 
+## Live QNX target verification (11 December 2026)
+
+- Used the existing SDP 8.0 in `qnx-dev` to generate an x86-64 QNX image with `mkqnximage --type=qemu --arch=x86_64` and compile the scaffolded demo with `qcc -Vgcc_ntox86_64`. The ELF used `/usr/lib/ldqnx-64.so.2` and contained a QNX stack note.
+- Booted the image in QEMU 7.2.22 with software emulation inside `qnx-dev`. QEMU forwarded SSH through a loopback-only port and a local SSH tunnel. The serial console reported `Startup complete` and identified the target as QNX 8.0.0 x86-64. `uname -srm` over SSH returned `QNX 8.0.0 x86pc`.
+- From macOS, `qnx deploy --target qemu` copied the demo with executable permissions. Reading the remote executable back over SSH produced an exact byte-for-byte match. `qnx run --target qemu` printed `Hello from QNX!` and exited 0. Stopped the temporary QEMU instance after verification.
+
 ## Live integration (10 December 2026)
 
 - The workspace arrived without Git metadata. The plan and the existing myQNX scripts, installer and Lima templates were inventoried. There was no Git baseline for comparing local changes.
