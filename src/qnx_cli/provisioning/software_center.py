@@ -1,10 +1,14 @@
 """Install and operate QNX Software Center inside the selected build environment."""
 
 import json
+import re
 from importlib.resources import files
 from pathlib import Path, PurePosixPath
+from time import monotonic, sleep
 
-from ..environment import EnvironmentError, run
+from ..environment import BuildEnvironment, EnvironmentError, run
+
+_PACKAGE_ROW = re.compile(r"(?m)^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\s*$")
 
 _CHECK_QSC = r'''
 for root in "$HOME/qnx" "$HOME/qnxinstall" /opt/qnx /mnt/lima-*/qsc; do
@@ -30,7 +34,7 @@ export -f echo
 exec bash "$@"
 '''
 
-_AMD64_RUNTIME = r'''
+_AMD64_SOURCES = r'''
 set -e
 . /etc/os-release
 case "$ID:$VERSION_CODENAME" in
@@ -49,10 +53,23 @@ if [ "$ID" = ubuntu ]; then
         'deb [arch=amd64] https://security.ubuntu.com/ubuntu jammy-security main universe' |
         sudo tee /etc/apt/sources.list.d/qnx-amd64.list >/dev/null
 fi
-sudo apt-get update
-sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y --no-install-recommends \
-    libc6:amd64 libstdc++6:amd64 zlib1g:amd64 libncurses6:amd64
 '''
+
+def _install_apt_packages(instance: str | None, packages: list[str]) -> None:
+    for arguments in (["update"], ["install", "-y", "--no-install-recommends", *packages]):
+        deadline = monotonic() + 180
+        while True:
+            result = run(
+                instance, ["sudo", "env", "LC_ALL=C", "DEBIAN_FRONTEND=noninteractive", "NEEDRESTART_MODE=l",
+                           "apt-get", *arguments], capture=True,
+            )
+            if not result.returncode:
+                break
+            # The package lists and dpkg database use different APT locks.
+            if "Could not get lock" not in result.stderr or monotonic() >= deadline:
+                details = "\n".join((result.stderr or result.stdout).strip().splitlines()[-8:])
+                raise EnvironmentError(f"APT {arguments[0]} failed while preparing the build VM.\n{details}")
+            sleep(2)
 
 
 def build_home(instance: str | None) -> PurePosixPath:
@@ -91,12 +108,20 @@ def ensure_runtime(instance: str | None, architecture: str) -> None:
         raise EnvironmentError("Enable Rosetta binfmt in the AArch64 Lima instance or use x86-64 Linux.")
     if run(instance, loader, capture=True).returncode == 0:
         return
-    installed = run(instance, ["bash", "-c", _AMD64_RUNTIME], capture=True)
-    if installed.returncode:
-        details = "\n".join((installed.stderr or installed.stdout).strip().splitlines()[-8:])
-        raise EnvironmentError(f"Could not install the compiler runtime.\n{details}")
+    configured = run(instance, ["bash", "-c", _AMD64_SOURCES], capture=True)
+    if configured.returncode:
+        details = "\n".join((configured.stderr or configured.stdout).strip().splitlines()[-8:])
+        raise EnvironmentError(f"Could not configure the compiler runtime package sources.\n{details}")
+    _install_apt_packages(instance, ["libc6:amd64", "libstdc++6:amd64", "zlib1g:amd64", "libncurses6:amd64"])
     if run(instance, loader, capture=True).returncode:
         raise EnvironmentError("The compiler runtime was installed but the x86-64 loader could not start.")
+
+
+def ensure_checkout_tools(instance: str) -> None:
+    required = ["sshfs", "make", "cmake"]
+    missing = [tool for tool in required if run(instance, ["which", tool], capture=True).returncode]
+    if missing:
+        _install_apt_packages(instance, missing)
 
 
 def install_qsc(instance: str | None, installer: Path, home: PurePosixPath) -> str:
@@ -160,3 +185,51 @@ def qsc_command(
             f"QSC {stage} failed (exit {result.returncode}). Check your account, license and guest QSC diagnostics."
         )
     return result.stdout.strip()
+
+
+def installed_packages(environment: BuildEnvironment, qsc: str) -> set[str]:
+    result = environment.run([qsc, "-destination", environment.root, "-offline", "-listInstalled"], capture=True)
+    if result.returncode:
+        raise EnvironmentError("Could not read the installed SDP package inventory from Software Center. Run qnx up.")
+    return set(_PACKAGE_ROW.findall(result.stdout))
+
+
+def missing_packages(
+    environment: BuildEnvironment, required: dict[str, str],
+) -> tuple[str | None, set[str], list[str]]:
+    if not required:
+        return None, set(), []
+    qsc = find_qsc(environment.instance)
+    installed = installed_packages(environment, qsc) if qsc else set()
+    missing = [f"{name}/{version}" for name, version in required.items() if f"{name}/{version}" not in installed]
+    return qsc, installed, missing
+
+
+def install_packages(
+    environment: BuildEnvironment, qsc: str, installed: set[str], missing: list[str],
+    credentials: tuple[str, str],
+) -> None:
+    instance = environment.instance
+    destination = ["-destination", environment.root]
+    catalog = qsc_command(
+        instance, qsc, "accessible catalog", [*destination, "-listAccessible"],
+        credentials=credentials, probe="packages",
+    )
+    unavailable = sorted(set(missing).difference(catalog.splitlines()))
+    if unavailable:
+        raise EnvironmentError("Required QNX packages are unavailable: " + ", ".join(unavailable))
+
+    installed_ids = {row.split("/", 1)[0] for row in installed}
+    new = [row for row in missing if row.split("/", 1)[0] not in installed_ids]
+    if new:
+        qsc_command(
+            instance, qsc, "package installation", [*destination, "-installPackage", ",".join(new)],
+            credentials=credentials,
+        )
+    for row in missing:
+        if row not in new:
+            qsc_command(instance, qsc, f"package update for {row}", [*destination, "-updatePackage", row],
+                        credentials=credentials)
+    remaining = sorted(set(missing).difference(installed_packages(environment, qsc)))
+    if remaining:
+        raise EnvironmentError("QSC did not install the required QNX packages: " + ", ".join(remaining))

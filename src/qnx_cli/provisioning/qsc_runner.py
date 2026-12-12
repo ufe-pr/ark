@@ -68,6 +68,11 @@ def main() -> int:
     if request["probe"] == "baseline":
         if re.search(r"(?<![\w.-])com\.qnx\.qnx800(?![\w.-])", output):
             print("com.qnx.qnx800")
+    if request["probe"] == "packages":
+        # The accessible catalog emits id=version. Installed inventory uses id/version.
+        rows = re.findall(r"(?m)^([A-Za-z0-9_.-]+)[=/]([A-Za-z0-9_.-]+)[ \t]*\r?$", output)
+        for name, version in rows:
+            print(f"{name}/{version}")
     return result.returncode
 
 

@@ -7,16 +7,15 @@ from typing import Annotated
 
 import typer
 
-from ..config import ConfigError
-from ..environment import BuildEnvironment, EnvironmentError
+from ..config import ConfigError, find_project_root, load_project_config
+from ..environment import EnvironmentError, lock_environment, read_environment, save_environment, selected_instance
 from ..provisioning import myqnx, software_center
-from ..provisioning.setup import LimaSelection, MissingSdp, create_lima, ensure_environment
+from ..provisioning.setup import MissingSdp, locate_environment, probe_compiler, smoke_build, start_environment
 from ..provisioning.wizard import Wizard
 from .common import report_errors
 
 
 def up(
-    instance: Annotated[str | None, typer.Option(help="Name of the existing Lima Linux instance.")] = None,
     sdp_root: Annotated[str | None, typer.Option(help="Absolute SDP root in the build environment.")] = None,
     installer: Annotated[Path | None, typer.Option(help="Reuse a local copy of the official Linux QSC installer.")] = None,
     check_entitlement: Annotated[bool, typer.Option(help="Only check for deployed myQNX SDP 8 entitlements.")] = False,
@@ -27,14 +26,14 @@ def up(
     verbose: Annotated[bool, typer.Option("--verbose", "-v", help="Show diagnostic setup steps.")] = False,
     quiet: Annotated[bool, typer.Option("--quiet", "-q", help="Hide routine setup progress.")] = False,
 ) -> None:
-    """Set up and verify a QNX SDP 8.0 build environment."""
+    """Reconcile the build environment declared by the current project."""
     with report_errors():
         if verbose and quiet:
             raise ConfigError("Choose either --verbose or --quiet.")
         level = logging.DEBUG if verbose else logging.WARNING if quiet else logging.INFO
         wizard = Wizard(level)
         if check_entitlement:
-            if instance is not None or sdp_root is not None or installer is not None:
+            if sdp_root is not None or installer is not None:
                 raise ConfigError("Use --check-entitlement without build environment options.")
             credentials, entered = _myqnx_credentials(sign_in)
             with wizard.progress("Checking myQNX entitlements"):
@@ -45,34 +44,45 @@ def up(
             typer.echo(f"Verified {deployed} deployed SDP 8 entitlement(s), including {noncommercial} non-commercial.")
             return
 
-        try:
-            environment, compiler = _start_environment(instance, sdp_root, wizard)
-        except MissingSdp as missing:
-            use_existing = sdp_root is None and sys.stdin.isatty() and wizard.choose(
-                "No QNX SDK detected",
-                ["Install QNX SDP 8.0", "Use an existing QNX SDP installation"],
-            ) == 1
-            if use_existing:
-                environment, compiler = _use_existing_sdp(missing.instance, wizard)
-            else:
-                destination = _provision_sdp(missing, installer, sign_in, no_save_credentials, wizard)
-                with wizard.progress("Checking the QNX compiler"):
-                    environment, compiler = ensure_environment(instance=missing.instance, sdp_root=destination)
-        typer.echo(f"✓ Verified QNX SDP {environment.sdp} (qcc GCC {compiler}).")
+        requirements = load_project_config(find_project_root()).config.build_environment
+        instance = selected_instance(requirements.lima_instance)
+        if installer is not None:
+            with wizard.progress("Checking the QNX Software Center installer"):
+                installer = myqnx.prepare_installer(installer, lambda: _myqnx_credentials(sign_in)[0])
 
+        with lock_environment(instance):
+            existing = read_environment(instance)
+            root = sdp_root or (existing.root if existing else None)
+            with wizard.progress("Starting the QNX build environment"):
+                architecture = start_environment(instance)
+                if instance is not None:
+                    software_center.ensure_checkout_tools(instance)
+            credentials = None
+            try:
+                environment = locate_environment(instance, architecture, root)
+            except MissingSdp as missing:
+                root, credentials = _provision_sdp(missing, installer, sign_in, no_save_credentials, wizard)
+                environment = locate_environment(instance, architecture, root)
 
-def _use_existing_sdp(instance: str | None, wizard: Wizard) -> tuple[BuildEnvironment, str]:
-    value = typer.prompt("SDK directory or path to qnxsdp-env.sh in the build environment").strip()
-    path = PurePosixPath(value)
-    if value.startswith("~/"):
-        path = software_center.build_home(instance) / value[2:]
-    if path.name == "qnxsdp-env.sh":
-        path = path.parent
-    with wizard.progress("Checking the existing QNX SDK"):
-        try:
-            return ensure_environment(instance=instance, sdp_root=str(path))
-        except MissingSdp:
-            raise EnvironmentError("No qnxsdp-env.sh was found at that location in the build environment.") from None
+            qsc, installed, missing_packages = software_center.missing_packages(environment, requirements.packages)
+            if missing_packages:
+                if qsc is None:
+                    raise EnvironmentError(
+                        "Software Center is required to reconcile QNX packages: " + ", ".join(missing_packages)
+                    )
+                entered = False
+                if credentials is None:
+                    credentials, entered = _myqnx_credentials(sign_in)
+                with wizard.progress("Installing the required QNX packages"):
+                    software_center.install_packages(environment, qsc, installed, missing_packages, credentials)
+                _save_myqnx_credentials(credentials, entered, no_save_credentials)
+            with wizard.progress("Checking the QNX compiler"):
+                compiler = probe_compiler(environment)
+                if existing != environment or missing_packages:
+                    smoke_build(environment)
+            if existing != environment:
+                save_environment(environment)
+        typer.echo(f"✓ Verified QNX SDP {requirements.sdp} (qcc GCC {compiler}).")
 
 
 def _myqnx_credentials(sign_in: bool) -> tuple[tuple[str, str], bool]:
@@ -94,23 +104,6 @@ def _save_myqnx_credentials(credentials: tuple[str, str], entered: bool, no_save
         typer.echo("Saved myQNX credentials for future use.")
 
 
-def _start_environment(instance: str | None, sdp_root: str | None, wizard: Wizard) -> tuple[BuildEnvironment, str]:
-    try:
-        with wizard.progress("Checking the QNX build environment"):
-            return ensure_environment(instance=instance, sdp_root=sdp_root)
-    except LimaSelection as choice:
-        if not sys.stdin.isatty():
-            raise
-        if choice.names:
-            instance = choice.names[wizard.choose("Choose a build environment", choice.names)]
-        else:
-            instance = "qnx-dev"
-            with wizard.progress("Creating the QNX build environment", done="QNX build environment created"):
-                create_lima(instance)
-        with wizard.progress("Checking the QNX build environment"):
-            return ensure_environment(instance=instance, sdp_root=sdp_root)
-
-
 def _select_entitlement(entries: list[myqnx.LicenseEntry], wizard: Wizard) -> myqnx.LicenseEntry:
     if len(entries) == 1:
         return entries[0]
@@ -128,12 +121,12 @@ def _select_entitlement(entries: list[myqnx.LicenseEntry], wizard: Wizard) -> my
 
 def _provision_sdp(
     missing: MissingSdp, installer: Path | None, sign_in: bool, no_save_credentials: bool, wizard: Wizard
-) -> str:
+) -> tuple[str, tuple[str, str]]:
     if not sys.stdin.isatty():
         raise EnvironmentError("Run qnx up in a terminal to set up the missing SDP and approve any license steps.")
     instance = missing.instance
     home = software_center.build_home(instance)
-    destination = missing.destination or str(home / "qnx800")
+    destination = str(PurePosixPath(missing.destination)) if missing.destination else str(home / "qnx800")
     software_center.check_destination(instance, destination)
     with wizard.progress("Preparing the compiler runtime", done="Compiler runtime ready"):
         software_center.ensure_runtime(instance, missing.architecture)
@@ -155,7 +148,7 @@ def _provision_sdp(
     qsc = software_center.find_qsc(instance)
     if qsc is None:
         with wizard.progress("Preparing the QNX Software Center installer", done="QNX Software Center installer verified"):
-            local = myqnx.prepare_installer(installer, lambda: credentials)
+            local = installer or myqnx.prepare_installer(None, lambda: credentials)
         typer.echo("Review the QNX Software Center license agreement when prompted.")
         qsc = software_center.install_qsc(instance, local, home)
         wizard.complete("QNX Software Center installed")
@@ -194,4 +187,4 @@ def _provision_sdp(
             auth=True,
         )
         qsc_stage("installation verification", ["-destination", destination, "-verifyInstallation"])
-    return destination
+    return destination, credentials

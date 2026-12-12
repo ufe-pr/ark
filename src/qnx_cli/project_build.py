@@ -10,14 +10,10 @@ from .environment import BuildEnvironment, EnvironmentError
 
 def project_toolchain(context: StrategyContext) -> BuildEnvironment:
     environment = context.require_environment()
-    if environment.sdp != context.config.toolchain.sdp:
-        raise StrategyError(f"This project needs SDP {context.config.toolchain.sdp}. Run qnx up.")
-    if context.config.toolchain.architecture not in VARIANTS:
+    if environment.sdp != context.config.build_environment.sdp:
+        raise StrategyError(f"This project needs SDP {context.config.build_environment.sdp}. Run qnx up.")
+    if context.architecture not in VARIANTS:
         raise StrategyError("Use target architecture aarch64le or x86_64.")
-    try:
-        environment.verify_mount(context.project_root)
-    except (EnvironmentError, OSError) as exc:
-        raise StrategyError(str(exc)) from None
     return environment
 
 
@@ -37,9 +33,10 @@ def run_build_tool(
     except EnvironmentError as exc:
         raise StrategyError(str(exc)) from None
     if result.returncode == 127:
-        raise StrategyError(f"{stage} could not start. Check that the build tool is installed in the build environment.")
+        raise StrategyError(f"{stage} could not start. Check that the build tool is installed in the build environment.",
+                            exit_code=result.returncode)
     if result.returncode:
-        raise StrategyError(f"{stage} failed with exit status {result.returncode}.")
+        raise StrategyError(f"{stage} failed with exit status {result.returncode}.", exit_code=result.returncode)
 
 
 def verify_build_output(root: Path, output: Path, architecture: str) -> StrategyResult:

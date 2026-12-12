@@ -1,0 +1,39 @@
+version: 2
+project: {name: rover-acceptance}
+build_environment: {sdp: "8.0", packages: {}}
+toolchain: {architecture: x86_64}
+extends: [services/telemetry/fragment.yaml, services/gateway/fragment.yaml]
+targets:
+  qemu:
+    arch: x86_64
+    connections:
+      runtime: {kind: ssh, user: root, session: test}
+    actions:
+      telemetry:build: {use: telemetry.build}
+      gateway:build: {use: gateway.build}
+      gateway:deploy:
+        strategy: scp.copy
+        args: {connection: runtime, source: {artifact: gateway.program}, destination: /tmp/gateway copy}
+      gateway:run:
+        strategy: ssh.exec
+        args: {connection: runtime, executable: /tmp/gateway copy}
+        forward_args: argv
+      stage:
+        strategy: "project:stage"
+        args:
+          connection: runtime
+          files: [{artifact: telemetry.program, as: telemetry}, {artifact: gateway.program, as: gateway}]
+        outputs: {release: {result: release, type: string}}
+      activate:
+        strategy: "project:activate"
+        requires_args: [release]
+        args: {connection: runtime}
+      health: {strategy: "project:health", args: {connection: runtime}}
+      dev:
+        steps:
+          - telemetry:build
+          - gateway:build
+          - {action: stage, id: previous}
+          - {action: stage, id: current}
+          - {action: activate, args: {release: {from: current.release}}}
+          - health

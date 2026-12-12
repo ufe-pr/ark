@@ -2,22 +2,27 @@
 
 from __future__ import annotations
 
+import fcntl
 import os
 import platform
 import re
-import secrets
+import signal
 import subprocess
 import tempfile
+from contextlib import contextmanager
+from hashlib import sha256
 from pathlib import Path, PurePosixPath
-from typing import BinaryIO, Literal, Self, Sequence
+from typing import BinaryIO, Iterator, Literal, Self, Sequence
 
-from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, PrivateAttr, ValidationError, model_validator
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
 
 class EnvironmentError(RuntimeError):
-    pass
+    def __init__(self, message: str, *, exit_code: int = 1) -> None:
+        super().__init__(message)
+        self.exit_code = exit_code
 
 
 class BuildEnvironment(BaseModel):
@@ -29,6 +34,7 @@ class BuildEnvironment(BaseModel):
     root: str
     script: str
     guest_architecture: Literal["aarch64", "x86_64"]
+    _checkout: Path | None = PrivateAttr(default=None)
 
     @model_validator(mode="after")
     def check_paths(self) -> Self:
@@ -48,12 +54,25 @@ class BuildEnvironment(BaseModel):
     def run(
         self, argv: Sequence[str], *, cwd: Path | None = None, capture: bool = False
     ) -> subprocess.CompletedProcess[str]:
-        return run(self.instance, argv, cwd=cwd, capture=capture)
+        if self.instance is None:
+            return run(None, argv, cwd=cwd, capture=capture)
+        return _run_lima_command(self.instance, argv, cwd=cwd, capture=capture)
 
     def run_qnx(
         self, argv: Sequence[str], *, cwd: Path | None = None, capture: bool = False
     ) -> subprocess.CompletedProcess[str]:
-        return self.run(self._qnx_command(argv), cwd=cwd, capture=capture)
+        command = self._qnx_command(argv)
+        if self.instance is None or self._checkout is None:
+            return self.run(command, cwd=cwd, capture=capture)
+        from .checkout_access import checkout_access
+
+        with checkout_access(self.instance, self._checkout):
+            return self.run(command, cwd=cwd or self._checkout, capture=capture)
+
+    def for_checkout(self, root: Path) -> Self:
+        environment = self.model_copy()
+        environment._checkout = root
+        return environment
 
     def open_shell(self) -> subprocess.CompletedProcess[str]:
         shell = ["bash", "--noprofile", "--norc"]
@@ -65,23 +84,6 @@ class BuildEnvironment(BaseModel):
 
     def _qnx_command(self, argv: Sequence[str]) -> list[str]:
         return ["bash", "-c", _QNX_WRAPPER, "qnx-wrapper", self.script, self.root, *argv]
-
-    def verify_mount(self, cwd: Path) -> None:
-        if self.backend == "native":
-            return
-        token = secrets.token_hex(16)
-        with tempfile.TemporaryDirectory(prefix=".qnx-mount-", dir=cwd) as directory:
-            probe = Path(directory, "probe")
-            probe.write_text(token, encoding="ascii")
-            result = self.run(
-                ["bash", "-c", 'test "$(cat -- "$1")" = "$2" && printf %s "$3" > "$1"',
-                 "qnx-mount", str(probe.relative_to(cwd)), token, token[::-1]],
-                cwd=cwd,
-                capture=True,
-            )
-            if result.returncode or probe.read_text(encoding="ascii") != token[::-1]:
-                raise EnvironmentError(f"Mount {cwd} read/write at the same path in Lima instance {self.instance}.")
-
 
 _QNX_WRAPPER = r'''
 script=$1
@@ -103,6 +105,63 @@ exec "$@"
 '''
 
 
+# The host owns the SSH input pipe for the lifetime of a noninteractive command.
+# EOF, including a disconnection, tells the guest supervisor to stop its process group.
+_LIMA_SUPERVISOR = """
+import os, select, signal, subprocess, sys, time
+try:
+    child = subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL, start_new_session=True)
+except FileNotFoundError:
+    print(f'Could not start {sys.argv[1]}.', file=sys.stderr)
+    sys.exit(127)
+while child.poll() is None:
+    if select.select([0], [], [], 0.05)[0] and not os.read(0, 1):
+        try:
+            os.killpg(child.pid, signal.SIGTERM)
+            time.sleep(0.25)
+            os.killpg(child.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        child.wait()
+        sys.exit(130)
+sys.exit(child.returncode if child.returncode >= 0 else 128 - child.returncode)
+"""
+
+
+def _run_lima_command(
+    instance: str, argv: Sequence[str], *, cwd: Path | None, capture: bool,
+) -> subprocess.CompletedProcess[str]:
+    command = lima_shell(instance, ["python3", "-c", _LIMA_SUPERVISOR, *argv], cwd=cwd)
+    mode = subprocess.PIPE if capture else None
+    try:
+        with subprocess.Popen(
+            command, stdin=subprocess.PIPE, stdout=mode, stderr=mode, text=True, errors="replace",
+            start_new_session=True,
+        ) as process:
+            # communicate must leave the pipe open during ordinary execution.
+            cancellation, process.stdin = process.stdin, None
+            with cancellation:
+                try:
+                    stdout, stderr = process.communicate()
+                except KeyboardInterrupt:
+                    cancellation.close()
+                    try:
+                        process.communicate(timeout=4)
+                    except subprocess.TimeoutExpired:
+                        try:
+                            os.killpg(process.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                    raise
+            return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+    except OSError as exc:
+        raise EnvironmentError(f"Could not start limactl: {exc.strerror}") from None
+
+
+def lima_shell(instance: str, argv: Sequence[str], *, cwd: Path | None = None) -> list[str]:
+    return ["limactl", "shell", "--workdir", str(cwd) if cwd else "/", instance, "--", *argv]
+
+
 def run(
     instance: str | None,
     argv: Sequence[str],
@@ -115,7 +174,7 @@ def run(
     if instance is None:
         command = list(argv)
     else:
-        command = ["limactl", "shell", "--workdir", str(cwd) if cwd else "/", instance, "--", *argv]
+        command = lima_shell(instance, argv, cwd=cwd)
     try:
         return subprocess.run(
             command,
@@ -131,16 +190,42 @@ def run(
         raise EnvironmentError(f"Could not start {command[0]}: {exc.strerror}") from None
 
 
-def record_path() -> Path:
+def _record_directory() -> Path:
     config = os.environ.get("XDG_CONFIG_HOME")
-    return (Path(config) if config else Path.home() / ".config") / "qnx" / "environment.yaml"
+    return (Path(config) if config else Path.home() / ".config") / "qnx"
 
 
-def read_environment() -> BuildEnvironment | None:
-    path = record_path()
+def selected_instance(override: str | None = None) -> str | None:
+    if override is not None:
+        return override
+    return "qnx-dev" if platform.system() == "Darwin" else None
+
+
+def environment_path(instance: str | None) -> Path:
+    if instance is None:
+        return _record_directory() / "environments" / "native.yaml"
+    lima_home = Path(os.environ.get("LIMA_HOME") or Path.home() / ".lima").expanduser().resolve()
+    inventory = sha256(os.fsencode(lima_home)).hexdigest()[:16]
+    return _record_directory() / "environments" / inventory / f"{instance}.yaml"
+
+
+@contextmanager
+def lock_environment(instance: str | None) -> Iterator[None]:
+    path = environment_path(instance).with_suffix(".lock")
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with path.open("a") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        yield
+
+
+def read_environment(instance: str | None) -> BuildEnvironment | None:
+    path = environment_path(instance)
     try:
         with path.open(encoding="utf-8") as stream:
-            return BuildEnvironment.model_validate(YAML(typ="safe").load(stream))
+            environment = BuildEnvironment.model_validate(YAML(typ="safe").load(stream))
+            if environment.instance != instance:
+                raise EnvironmentError(f"Unexpected instance in {path}. Rerun qnx up.")
+            return environment
     except FileNotFoundError:
         return None
     except (OSError, ValidationError, YAMLError, UnicodeError):
@@ -148,7 +233,7 @@ def read_environment() -> BuildEnvironment | None:
 
 
 def save_environment(environment: BuildEnvironment) -> None:
-    path = record_path()
+    path = environment_path(environment.instance)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
         temporary = Path(stream.name)

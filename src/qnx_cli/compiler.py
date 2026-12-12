@@ -52,6 +52,8 @@ def compile_source(
             ["qcc", "-V", VARIANTS[architecture], str(source), "-o", str(candidate)], cwd=cwd
         )
         if result.returncode or not candidate.is_file():
-            raise EnvironmentError(f"qcc failed for {architecture} (exit {result.returncode}).")
+            raise EnvironmentError(
+                f"qcc failed for {architecture} (exit {result.returncode}).", exit_code=result.returncode or 1,
+            )
         verify_executable(candidate, architecture)
         candidate.replace(output)

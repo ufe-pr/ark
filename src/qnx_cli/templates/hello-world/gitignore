@@ -1,3 +1,4 @@
 /build/
 /.qnx/config/local.yaml
+/.qnx/state/
 /__pycache__/

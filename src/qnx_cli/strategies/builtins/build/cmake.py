@@ -22,7 +22,7 @@ def run(
         return StrategyResult(False, "Place a CMakeLists.txt at the project root.")
     if target is not None and (not target or target.startswith("-")):
         return StrategyResult(False, "Choose a CMake target name.")
-    architecture = context.config.toolchain.architecture
+    architecture = context.architecture
     directory = project_output(root, build_dir / architecture)
     output = (directory / artifact).resolve()
     if not output.is_relative_to(directory) or output == directory:

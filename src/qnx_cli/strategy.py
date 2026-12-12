@@ -37,7 +37,7 @@ class StrategyRef:
 
     @property
     def label(self) -> str:
-        return f"{self.action}/{self.name}"
+        return f"project:{self.name}" if self.is_project else f"{self.action}/{self.name}"
 
 
 @dataclass(frozen=True)
@@ -56,7 +56,9 @@ class LoadedStrategy:
     parameters: list[StrategyParameter]
     _run: Callable[..., StrategyResult] = field(repr=False)
 
-    def invoke(self, context: StrategyContext, args: Mapping[str, Any]) -> StrategyResult:
+    def validate_arguments(
+        self, args: Mapping[str, Any], *, deferred: Callable[[Any], bool] | None = None,
+    ) -> dict[str, Any]:
         known = {parameter.name for parameter in self.parameters}
         for key in args:
             if key not in known:
@@ -70,10 +72,14 @@ class LoadedStrategy:
                 raise StrategyError(f"{self.ref.label} requires argument '{name}'.")
             try:
                 value = args[name] if name in args else deepcopy(parameter.default)
-                validated[name] = parameter._adapter.validate_python(value)
+                if deferred is None or not deferred(value):
+                    validated[name] = parameter._adapter.validate_python(value)
             except Exception:
                 raise StrategyError(f"{self.ref.label} has an invalid value for argument '{name}'.") from None
+        return validated
 
+    def invoke(self, context: StrategyContext, args: Mapping[str, Any]) -> StrategyResult:
+        validated = self.validate_arguments(args)
         try:
             result = self._run(context, **validated)
         except StrategyError:
@@ -93,7 +99,7 @@ class LoadedStrategy:
         ):
             raise StrategyError(f"{self.ref.label} returned an invalid StrategyResult.")
 
-        if result.success and self.ref.action == "build":
+        if result.success and not self.ref.is_project and self.ref.action == "build":
             if not result.artifacts:
                 raise StrategyError(f"{self.ref.label} reported success without a build artifact.")
             for path in result.artifacts:
@@ -116,56 +122,51 @@ def _contained(path: Path, root: Path) -> Path:
     return resolved
 
 
-def _roots(project_root: Path | None) -> list[tuple[Path, bool]]:
-    builtin_root = Path(str(files("qnx_cli").joinpath("strategies", "builtins"))).resolve()
-    roots = [(builtin_root, False)]
-    if project_root is not None:
-        project = project_root.resolve()
-        roots.append((_contained(project / ".qnx" / "strategies", project), True))
-    return roots
-
-
-def _directories(root: Path) -> list[Path]:
-    # Listing examines names and file metadata only. No candidate modules are loaded.
-    return sorted(path for path in root.iterdir() if _NAME.fullmatch(path.name)) if root.is_dir() else []
-
-
-def list_strategies(project_root: Path | None, action: str | None = None) -> list[StrategyRef]:
-    if action is not None:
-        _validate_name(action, "action")
-    entries: dict[tuple[str, str], StrategyRef] = {}
-    for root, is_project in _roots(project_root):
-        directories = [root / action] if action is not None else _directories(root)
-        for directory in directories:
-            if not _contained(directory, root).is_dir():
-                continue
-            for path in sorted(directory.iterdir()):
-                if path.suffix != ".py" or not _NAME.fullmatch(path.stem):
-                    continue
-                if _contained(path, root).is_file():
-                    entries[directory.name, path.stem] = StrategyRef(
-                        directory.name, path.stem, path, is_project, root
-                    )
-    return [entries[key] for key in sorted(entries)]
-
-
-def resolve_strategy(project_root: Path | None, action: str, name: str) -> StrategyRef:
+def resolve_builtin_strategy(action: str, name: str) -> StrategyRef:
     _validate_name(action, "action")
     _validate_name(name, "strategy")
-    for root, is_project in reversed(_roots(project_root)):
-        path = root / action / f"{name}.py"
-        _contained(path.parent, root)
-        if _contained(path, root).is_file():
-            return StrategyRef(action, name, path, is_project, root)
-    raise StrategyError(f"Unknown strategy {action}/{name}.")
+    root = Path(str(files("qnx_cli").joinpath("strategies", "builtins"))).resolve()
+    path = root / action / f"{name}.py"
+    if not _contained(path, root).is_file():
+        raise StrategyError(f"Unknown built-in strategy {action}/{name}.")
+    return StrategyRef(action, name, path, False, root)
+
+
+def _project_strategy_root(project_root: Path) -> Path:
+    return _contained(project_root / ".qnx" / "strategies", project_root.resolve())
+
+
+def resolve_project_strategy(project_root: Path, name: str) -> StrategyRef:
+    """Resolve a strategy explicitly selected from the project namespace."""
+    _validate_name(name, "strategy")
+    root = _project_strategy_root(project_root)
+    path = root / f"{name}.py"
+    if not _contained(path, root).is_file():
+        raise StrategyError(f"Missing project strategy {path}.")
+    return StrategyRef("project", name, path, True, root)
+
+
+def list_project_strategies(project_root: Path) -> list[StrategyRef]:
+    root = _project_strategy_root(project_root)
+    if not root.is_dir():
+        return []
+    return [
+        StrategyRef("project", path.stem, path, True, root)
+        for path in sorted(root.glob("*.py"))
+        if _NAME.fullmatch(path.stem) and _contained(path, root).is_file()
+    ]
+
+
+def require_project_trust(ref: StrategyRef, trust_project: bool, *, runs_build_scripts: bool = False) -> None:
+    if not trust_project and (ref.is_project or runs_build_scripts):
+        raise StrategyError(
+            f"{ref.label} runs project code and is disabled by trust_project: false. "
+            "Use --trust-project to allow it for this invocation."
+        )
 
 
 def load_strategy(ref: StrategyRef, *, trust_project: bool = False) -> LoadedStrategy:
-    if ref.is_project and not trust_project:
-        raise StrategyError(
-            f"{ref.label} is project code and executes with your user permissions. "
-            "Approve it for this invocation or use --trust-project."
-        )
+    require_project_trust(ref, trust_project)
     path = _contained(ref.path, ref._root)
     module_name = f"_qnx_strategy_{uuid4().hex}"
     spec = spec_from_file_location(module_name, path)

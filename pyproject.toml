@@ -23,4 +23,4 @@ qnx_cli = ["templates/lima.yaml", "templates/hello-world/*", "templates/cmake/*.
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["integration: requires an actual QNX SDP"]
+markers = ["integration: requires an actual QNX SDP", "live_acceptance: provisions a disposable build environment and exercises host QEMU"]

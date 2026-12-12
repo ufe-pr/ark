@@ -155,7 +155,12 @@ def prepare_installer(
 ) -> Path:
     if local_copy is not None and not local_copy.is_file():
         raise MyQnxError(f"Cannot find the installer at {local_copy}.")
-    installer = _metadata()
+    try:
+        installer = _metadata()
+    except MyQnxError:
+        if local_copy is None:
+            raise
+        raise MyQnxError("Could not verify the supplied installer against QNX's published checksum.") from None
     if local_copy is None:
         filename = installer.filename
         if Path(filename).name != filename or not filename.endswith(".run"):

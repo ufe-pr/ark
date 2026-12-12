@@ -5,7 +5,7 @@ from qnx_cli import StrategyContext, StrategyResult
 from qnx_cli.compiler import verify_executable
 from qnx_cli.contracts import StrategyError
 from qnx_cli.environment import EnvironmentError, run as run_process
-from qnx_cli.targets import remote_path, ssh_endpoint
+from qnx_cli.targets import remote_path, ssh_endpoint, ssh_file_options
 
 
 def run(
@@ -19,9 +19,10 @@ def run(
     if not artifact.is_relative_to(root) or not artifact.is_file() or not os.access(artifact, os.X_OK):
         return StrategyResult(False, "Choose an existing executable inside the project. Run qnx build first.")
     try:
-        verify_executable(artifact, context.config.toolchain.architecture)
+        verify_executable(artifact, context.architecture)
         result = run_process(
-            None, ["scp", "-s", "-p", "-P", port, "--", str(artifact), f"{endpoint}:{destination}"],
+            None, ["scp", "-s", "-p", "-P", port, *ssh_file_options(context),
+                   "--", str(artifact), f"{endpoint}:{destination}"],
             cwd=root,
         )
     except (EnvironmentError, OSError) as exc:

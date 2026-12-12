@@ -1,0 +1,10 @@
+components:
+  gateway:
+    root: .
+    artifacts:
+      program: {path: build/gateway, format: qnx-elf}
+    recipes:
+      build:
+        strategy: make
+        args: {makefile: "{component.root}/Makefile", make_rule: gateway, output: {artifact: gateway.program}}
+        outputs: {program: {artifact: gateway.program}}

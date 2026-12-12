@@ -19,14 +19,13 @@ def run(
     protected = [root / "qnx.yaml", root / ".qnx", root / ".git"]
     if source == output or any(output.is_relative_to(path) for path in protected):
         return StrategyResult(False, "Choose a distinct build output outside the project configuration.")
-    if environment.sdp != context.config.toolchain.sdp:
-        return StrategyResult(False, f"This project requires SDP {context.config.toolchain.sdp}. Run qnx up.")
-    architecture = context.config.toolchain.architecture
+    if environment.sdp != context.config.build_environment.sdp:
+        return StrategyResult(False, f"This project requires SDP {context.config.build_environment.sdp}. Run qnx up.")
+    architecture = context.architecture
     if architecture not in VARIANTS:
         return StrategyResult(False, "Use target architecture aarch64le or x86_64.")
     try:
-        environment.verify_mount(root)
         compile_source(environment, root, source, output, architecture)
     except EnvironmentError as exc:
-        raise StrategyError(str(exc)) from None
+        raise StrategyError(str(exc), exit_code=exc.exit_code) from None
     return StrategyResult(True, "Built QNX executable", [output])

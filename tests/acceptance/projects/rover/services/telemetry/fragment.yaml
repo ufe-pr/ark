@@ -1,0 +1,10 @@
+components:
+  telemetry:
+    root: .
+    artifacts:
+      program: {path: build/telemetry, format: qnx-elf}
+    recipes:
+      build:
+        strategy: qcc
+        args: {source: main.c, output: {artifact: telemetry.program}}
+        outputs: {program: {artifact: telemetry.program}}

@@ -1,0 +1,23 @@
+version: 2
+project: {name: prepared-media}
+build_environment: {sdp: "8.0", packages: {}}
+toolchain: {architecture: x86_64}
+components:
+  bsp:
+    artifacts:
+      boot: {path: output/ifs.bin, format: qnx-ifs}
+targets:
+  x86-media:
+    arch: x86_64
+    bsp: x86pc
+    actions:
+      stage:
+        summary: Copy the checked x86pc IFS to a prepared FAT volume
+        effects: [Replace ifs.bin on the configured mounted volume]
+        strategy: "project:stage-ifs"
+        resources: [boot-volume]
+        args:
+          image: {artifact: bsp.boot}
+          bsp: x86pc
+          resource: boot-volume
+          destination: ifs.bin
