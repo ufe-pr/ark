@@ -8,7 +8,7 @@ from ruamel.yaml import YAML
 
 
 def assert_no_external_calls(checkout):
-    assert not Path(checkout.env["QNX_ACCEPTANCE_EXTERNAL_CALLS"]).exists()
+    assert not Path(checkout.env["ARK_ACCEPTANCE_EXTERNAL_CALLS"]).exists()
 
 
 def test_project_declares_sdk_and_software_center_packages(checkout):
@@ -55,10 +55,10 @@ def test_selection_preserves_local_settings_and_needs_no_environment(checkout):
 
 @pytest.mark.parametrize("command", ["doctor", "up"])
 def test_environment_commands_validate_the_project_before_inspecting_machines(checkout, command):
-    (checkout.root / "qnx.yaml").write_text("version: 2\nbuild_environment: [invalid\n")
+    (checkout.root / "arkcfg.yaml").write_text("version: 2\nbuild_environment: [invalid\n")
     result = checkout.run(command)
     assert result.returncode != 0
-    assert "qnx.yaml" in result.stderr
+    assert "arkcfg.yaml" in result.stderr
     assert_no_external_calls(checkout)
 
 
@@ -66,7 +66,7 @@ def test_doctor_without_setup_reports_unavailable_and_leaves_no_state(checkout):
     before = checkout.files()
     result = checkout.run("doctor")
     assert result.returncode != 0
-    assert "qnx up" in result.stderr.lower()
+    assert "ark up" in result.stderr.lower()
     assert checkout.files() == before
     assert not Path(checkout.env["XDG_CONFIG_HOME"]).exists()
     assert_no_external_calls(checkout)
@@ -76,12 +76,19 @@ def test_init_produces_a_project_with_inspectable_build_requirements(checkout, t
     destination = tmp_path / "new app"
     result = checkout.run("init", str(destination))
     assert result.returncode == 0, result.stderr
-    config = YAML().load((destination / "qnx.yaml").read_text())
+    config = YAML().load((destination / "arkcfg.yaml").read_text())
     assert "build_environment" in config, "The scaffold must declare its build environment requirements."
     assert config["build_environment"]["sdp"]
     assert "packages" in config["build_environment"]
-    actions = checkout.run("action", "list", "--target", "qemu", "--json", cwd=destination)
+    actions = checkout.run("action", "list", "--json", cwd=destination)
     assert actions.returncode == 0, actions.stderr
+    inspection = json.loads(actions.stdout)
+    assert inspection["target"] == "qemu"
+    declarations = {action["action"]: action for action in inspection["actions"]}
+    assert {"image", "boot", "logs", "stop", "deploy", "run"} <= declarations.keys()
+    assert declarations["deploy"]["args"]["connection"] == "runtime"
+    assert declarations["build"]["args"]["output"] == declarations["deploy"]["args"]["source"]
+    assert (destination / ".qnx/strategies/qemu-image.py").is_file()
     assert not (destination / "build").exists()
     assert_no_external_calls(checkout)
 

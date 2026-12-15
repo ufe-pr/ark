@@ -19,18 +19,18 @@ def test_component_references_and_release_binding_work_from_any_directory(checko
     strategies = checkout.root / ".qnx/strategies"
     strategies.mkdir(parents=True)
     (strategies / "copy-source.py").write_text(
-        'from pathlib import Path\nfrom qnx_cli import StrategyContext, StrategyResult\n'
+        'from pathlib import Path\nfrom ark import StrategyContext, StrategyResult\n'
         'def run(context: StrategyContext, *, source: Path, output: Path) -> StrategyResult:\n'
         '    output.parent.mkdir(parents=True, exist_ok=True)\n'
         '    output.write_bytes(source.read_bytes())\n'
         '    return StrategyResult(True, artifacts=[output])\n')
     (strategies / "stage.py").write_text(
-        'from pathlib import Path\nfrom qnx_cli import StrategyContext, StrategyResult\n'
+        'from pathlib import Path\nfrom ark import StrategyContext, StrategyResult\n'
         'def run(context: StrategyContext, *, source: Path) -> StrategyResult:\n'
         '    assert source.is_file()\n'
         '    return StrategyResult(True, data={"id": "component-release"})\n')
     (strategies / "activate.py").write_text(
-        'from qnx_cli import StrategyContext, StrategyResult\n'
+        'from ark import StrategyContext, StrategyResult\n'
         'def run(context: StrategyContext, *, release: str) -> StrategyResult:\n'
         '    (context.project_root / "active").write_text(release)\n'
         '    return StrategyResult(True)\n')
@@ -88,7 +88,7 @@ def test_override_warning_precedes_the_first_effect(checkout):
     strategies = checkout.root / ".qnx/strategies"
     strategies.mkdir(parents=True)
     (strategies / "effect.py").write_text(
-        'from qnx_cli import StrategyContext, StrategyResult\n'
+        'from ark import StrategyContext, StrategyResult\n'
         'def run(context: StrategyContext) -> StrategyResult:\n'
         '    print("FIRST_EFFECT", flush=True)\n    return StrategyResult(True)\n')
     checkout.configure(actions={

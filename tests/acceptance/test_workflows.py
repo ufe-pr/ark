@@ -9,7 +9,7 @@ def services(checkout):
     folder.mkdir(parents=True)
     (folder / "stage.py").write_text(
         'from uuid import uuid4\n'
-        'from qnx_cli import StrategyContext, StrategyResult\n'
+        'from ark import StrategyContext, StrategyResult\n'
         'def run(context: StrategyContext) -> StrategyResult:\n'
         '    release = uuid4().hex\n'
         '    with (context.project_root / "releases").open("a") as record:\n'
@@ -17,14 +17,14 @@ def services(checkout):
         '    return StrategyResult(True, data={"release": release})\n'
     )
     (folder / "activate.py").write_text(
-        'from qnx_cli import StrategyContext, StrategyResult\n'
+        'from ark import StrategyContext, StrategyResult\n'
         'def run(context: StrategyContext, *, release: str) -> StrategyResult:\n'
         '    assert release in (context.project_root / "releases").read_text().splitlines()\n'
         '    (context.project_root / "ready").write_text(release)\n'
         '    return StrategyResult(True)\n'
     )
     (folder / "launch.py").write_text(
-        'from qnx_cli import StrategyContext, StrategyResult\n'
+        'from ark import StrategyContext, StrategyResult\n'
         'def run(context: StrategyContext) -> StrategyResult:\n'
         '    release = (context.project_root / "ready").read_text()\n'
         '    (context.project_root / "serving").write_text(release)\n'

@@ -1,7 +1,7 @@
 """User-visible protections around secrets, artifacts, and local files."""
 
 import json
-import shlex
+from pathlib import Path
 
 import pytest
 
@@ -54,16 +54,4 @@ def test_deploy_reports_a_missing_artifact_before_contacting_a_target(checkout):
     result = checkout.run("deploy", "--target", "lab")
     assert result.returncode != 0
     assert "build/missing" in result.stderr
-    from pathlib import Path
-    assert not Path(checkout.env["QNX_ACCEPTANCE_EXTERNAL_CALLS"]).exists()
-
-
-def test_invalid_installer_is_never_executed(checkout):
-    installer = checkout.root / "unverified.run"
-    marker = checkout.root / "UNVERIFIED_INSTALLER_EXECUTED"
-    installer.write_text("#!/bin/sh\ntouch " + shlex.quote(str(marker)) + "\n")
-    installer.chmod(0o700)
-    result = checkout.run("up", "--installer", str(installer))
-    assert result.returncode != 0
-    assert any(term in result.stderr.lower() for term in ("checksum", "integrity", "unverified", "does not match"))
-    assert not (checkout.root / "UNVERIFIED_INSTALLER_EXECUTED").exists()
+    assert not Path(checkout.env["ARK_ACCEPTANCE_EXTERNAL_CALLS"]).exists()

@@ -1,0 +1,41 @@
+version: 2
+project:
+  name: hello-world
+build_environment:
+  sdp: "8.0"
+  packages: {}
+toolchain:
+  architecture: x86_64
+components:
+  hello:
+    artifacts:
+      program: {path: build/hello}
+targets:
+  qemu:
+    arch: x86_64
+    connections:
+      runtime:
+        kind: ssh
+        user: root
+        session: default
+        identity_file: build/qemu-key
+        known_hosts_file: build/qemu-known-hosts
+    actions:
+      build:
+        strategy: qcc
+        args: {source: main.c, output: {artifact: hello.program}}
+      image: {strategy: "project:qemu-image"}
+      boot:
+        strategy: qemu.boot
+        args: {disk: build/qemu/output/disk-qemu.vmdk, format: vmdk, machine: pc, port: 2222}
+      logs: {strategy: qemu.logs}
+      stop: {strategy: qemu.stop}
+      deploy:
+        strategy: scp.copy
+        args: {connection: runtime, source: {artifact: hello.program}, destination: /tmp/hello}
+      run:
+        strategy: ssh.exec
+        args: {connection: runtime, executable: /tmp/hello}
+        forward_args: argv
+      dev:
+        steps: [build, deploy, run]

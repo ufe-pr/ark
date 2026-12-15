@@ -1,5 +1,15 @@
 # CLI acceptance results
 
+## December 15, 2026
+
+The licensed hello-world walkthrough passed from a fresh, isolated Apple Silicon Lima inventory. `ark up` installed and verified QNX SDP 8.0 with qcc GCC 12.2.0. The generated project produced an x86-64 QNX ELF and created the QEMU disk with the relative SSH public-key path. With the Lima VM stopped, host QEMU booted the disk, the CLI transferred the executable, and `ark run` printed `Hello from QNX!` and exited zero.
+
+Interrupting a separate SCP upload left a partial remote file. A retry restored the original executable byte for byte, preserved executable permissions, and ran successfully. The guest and build VM were stopped. A separate host QEMU check recovered and stopped a guest after process inspection failed and the PID file was removed.
+
+On the same licensed SDK, a fresh settings directory containing a malformed environment record recovered through `ark up --sdp-root`. The SDK passed `doctor`, and `up` skipped the unused installer path. The disposable Lima VM was stopped afterward.
+
+The `arkup` wheel installed with pipx. The Homebrew candidate installed from source using Python 3.13 with the already installed Lima and QEMU. Both installed executables passed 54 local acceptance tests, with two opt-in lifecycle tests skipped in those runs. The explicit `brew test` preflight reported outdated dependencies on the test machine. The equivalent scaffold check and acceptance suite passed through the Homebrew-installed executable.
+
 ## December 12, 2026
 
 Tested a locally built wheel on Apple Silicon with macOS 27.2.1, Lima 2.3.1, Debian 12 with Rosetta, QNX Software Center 2.0.4, and host QEMU 11.1.4.
@@ -12,7 +22,7 @@ The local suite passed 56 tests with the two opt-in tests skipped. On the preser
 
 Both opt-in tests passed from fresh, isolated Lima inventories using the same rebuilt wheel. The custom-instance test completed in 11 minutes 25 seconds, including deliberate setup cancellation and retry, SDK package reconciliation, temporary checkout access, and the complete host QEMU service lifecycle. The shared-default test completed in 10 minutes 15 seconds and verified that two checkouts reused the same VM and disk. The local suite also reported 52 passed and two opt-in skips.
 
-An earlier clean run exposed APT lock contention during the retry after setup cancellation. `qnx up` now retries the package-manager lock directly. This requires no cloud-init check in the CLI.
+An earlier clean run exposed APT lock contention during the retry after setup cancellation. `ark up` now retries the package-manager lock directly. This requires no cloud-init check in the CLI.
 
 | Live test | Preserved Lima instance | Lima inventory |
 | --- | --- | --- |

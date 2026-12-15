@@ -3,7 +3,7 @@ import shlex
 import subprocess
 from uuid import uuid4
 
-from qnx_cli import StrategyContext, StrategyResult
+from ark import StrategyContext, StrategyResult
 
 
 def run(context: StrategyContext, *, connection: str, files: list[dict]) -> StrategyResult:

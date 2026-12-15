@@ -9,8 +9,8 @@ resources:
 ```
 
 ```sh
-qnx action list --target x86-media
-qnx do stage --target x86-media
+ark action list --target x86-media
+ark do stage --target x86-media
 ```
 
 The strategy checks the target's BSP declaration, inspects the IFS with `dumpifs`, and replaces the named file on the mounted volume. Choose the IFS built for that BSP. This action performs a file copy within a prepared filesystem. Unmount the volume normally after staging.

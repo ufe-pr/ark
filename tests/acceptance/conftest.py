@@ -32,10 +32,10 @@ class Checkout:
             check=False,
         )
 
-    def up(self, timeout: int = 3600, interrupt_when=None):
+    def up(self, *arguments: str, timeout: int = 3600, interrupt_when=None):
         """Drive setup through a terminal using the test operator's standing acceptance."""
         master, slave = pty.openpty()
-        command = [str(self.executable), "up"]
+        command = [str(self.executable), "up", *arguments]
         output = bytearray()
         pending = b""
         # Respond to the known vendor prompts, so the opt-in test needs no operator.
@@ -101,7 +101,7 @@ class Checkout:
 
     def configure(self, **changes):
         yaml = YAML()
-        path = self.root / "qnx.yaml"
+        path = self.root / "arkcfg.yaml"
         data = yaml.load(path.read_text())
         data.update(changes)
         with path.open("w") as stream:
@@ -133,15 +133,15 @@ def checkout(tmp_path):
     for name in ("limactl", "ssh", "scp", "qemu-img", "qemu-system-x86_64"):
         command = blocked_tools / name
         command.write_text(
-            "#!/bin/sh\nprintf '%s\\n' \"$0\" >> \"$QNX_ACCEPTANCE_EXTERNAL_CALLS\"\nexit 97\n"
+            "#!/bin/sh\nprintf '%s\\n' \"$0\" >> \"$ARK_ACCEPTANCE_EXTERNAL_CALLS\"\nexit 97\n"
         )
         command.chmod(0o700)
-    env["QNX_ACCEPTANCE_EXTERNAL_CALLS"] = str(tmp_path / "external-calls")
+    env["ARK_ACCEPTANCE_EXTERNAL_CALLS"] = str(tmp_path / "external-calls")
     env["PATH"] = f"{blocked_tools}{os.pathsep}{env['PATH']}"
-    executable = Path(os.environ.get("QNX_ACCEPTANCE_CLI", Path(sys.executable).parent / "qnx")).resolve()
-    assert executable.is_file(), "Install the CLI wheel and set QNX_ACCEPTANCE_CLI to its qnx executable."
+    executable = Path(os.environ.get("ARK_ACCEPTANCE_CLI", Path(sys.executable).parent / "ark")).resolve()
+    assert executable.is_file(), "Install the CLI wheel and set ARK_ACCEPTANCE_CLI to its ark executable."
     project = Checkout(root, executable, env)
-    (root / "qnx.yaml").write_text(
+    (root / "arkcfg.yaml").write_text(
         'version: 2\nproject: {name: acceptance}\n'
         'build_environment:\n  sdp: "8.0"\n  packages: {}\n'
         'toolchain: {architecture: x86_64}\n'

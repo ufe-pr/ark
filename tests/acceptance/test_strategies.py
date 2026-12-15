@@ -8,7 +8,7 @@ import pytest
 def strategy(checkout, source, name="probe"):
     file = checkout.root / ".qnx/strategies" / f"{name}.py"
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text("from qnx_cli import StrategyContext, StrategyResult\n" + source)
+    file.write_text("from ark import StrategyContext, StrategyResult\n" + source)
     checkout.configure(actions={"probe": {"strategy": f"project:{name}"}})
     return file
 
@@ -29,52 +29,6 @@ def test_discovery_does_not_import_project_code(checkout):
     result = checkout.run("do", "probe", "--scope", "project")
     assert result.returncode == 0, result.stderr
     assert (checkout.root / "executed").exists()
-
-
-@pytest.mark.parametrize("local", [False, True])
-def test_project_trust_opt_out_can_be_overridden_for_one_invocation(checkout, local):
-    strategy(checkout,
-        'from pathlib import Path\nPath("imported").touch()\n'
-        'def run(context: StrategyContext) -> StrategyResult:\n'
-        '    (context.project_root / "executed").touch()\n    return StrategyResult(True)\n')
-    checkout.configure(trust_project=local)
-    if local:
-        overlay = checkout.root / ".qnx/config/local.yaml"
-        overlay.parent.mkdir()
-        overlay.write_text("trust_project: false\n")
-
-    for arguments in (
-        ("do", "probe", "--scope", "project"),
-        ("strategy", "inspect", "project:probe"),
-    ):
-        result = checkout.run(*arguments)
-        assert result.returncode != 0
-        assert "trust_project: false" in result.stderr
-        assert not (checkout.root / "imported").exists()
-        assert not (checkout.root / "executed").exists()
-    inspected = checkout.run("strategy", "inspect", "make")
-    assert inspected.returncode == 0, inspected.stderr
-    inspected = checkout.run("strategy", "inspect", "project:probe", "--trust-project")
-    assert inspected.returncode == 0, inspected.stderr
-    assert (checkout.root / "imported").exists()
-    assert not (checkout.root / "executed").exists()
-    allowed = checkout.run("do", "probe", "--scope", "project", "--trust-project")
-    assert allowed.returncode == 0, allowed.stderr
-    assert (checkout.root / "executed").exists()
-    denied = checkout.run("do", "probe", "--scope", "project")
-    assert denied.returncode != 0 and "trust_project: false" in denied.stderr
-
-
-@pytest.mark.parametrize(("name", "filename"), [("make", "Makefile"), ("cmake", "CMakeLists.txt")])
-def test_disabling_project_trust_blocks_build_scripts(checkout, name, filename):
-    (checkout.root / filename).write_text("# project build script\n")
-    checkout.configure(trust_project=False, actions={"build": {"strategy": name}})
-    result = checkout.run("build", "--scope", "project")
-    assert result.returncode != 0
-    assert "trust_project: false" in result.stderr
-    assert not (checkout.root / "build").exists()
-    allowed = checkout.run("build", "--scope", "project", "--trust-project")
-    assert allowed.returncode != 0 and "qnx up" in allowed.stderr
 
 
 @pytest.mark.parametrize("link", ["file", "directory"])
@@ -136,7 +90,7 @@ def test_all_statically_known_arguments_are_checked_before_workflow_effects(chec
         '    (context.project_root / "changed").touch()\n    return StrategyResult(True)\n')
     file = checkout.root / ".qnx/strategies/second.py"
     file.write_text(
-        'from qnx_cli import StrategyContext, StrategyResult\n'
+        'from ark import StrategyContext, StrategyResult\n'
         'def run(context: StrategyContext, *, release: str) -> StrategyResult:\n'
         '    return StrategyResult(True)\n')
     checkout.configure(actions={

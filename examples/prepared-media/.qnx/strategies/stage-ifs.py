@@ -8,8 +8,7 @@ import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from qnx_cli import StrategyContext, StrategyResult
-from qnx_cli.contracts import StrategyError
+from ark import StrategyContext, StrategyError, StrategyResult
 
 
 def _filesystem(mount: Path) -> str:
@@ -50,7 +49,6 @@ def run(
     if not image.is_file() or image == target:
         raise StrategyError(f"Choose an existing IFS file separate from {target}.")
     environment = context.require_environment()
-    environment.verify_mount(context.project_root)
     inspected = environment.run_qnx(["dumpifs", str(image)], capture=True)
     if inspected.returncode:
         raise StrategyError(f"The SDK could not read {image} as an IFS (exit {inspected.returncode}).",

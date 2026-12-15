@@ -1,7 +1,7 @@
 import json
 import subprocess
 
-from qnx_cli import StrategyContext, StrategyResult
+from ark import StrategyContext, StrategyResult
 
 
 def run(context: StrategyContext, *, connection: str) -> StrategyResult:

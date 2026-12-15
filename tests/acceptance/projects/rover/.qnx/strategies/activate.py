@@ -3,8 +3,7 @@ import re
 import shlex
 import subprocess
 
-from qnx_cli import StrategyContext, StrategyResult
-from qnx_cli.contracts import StrategyError
+from ark import StrategyContext, StrategyError, StrategyResult
 
 
 def run(context: StrategyContext, *, connection: str, release: str) -> StrategyResult:

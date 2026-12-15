@@ -8,6 +8,7 @@ import shlex
 import subprocess
 import tempfile
 import time
+from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -38,7 +39,7 @@ def prepare_live(checkout):
     checkout.env.pop("QNX_CREDS_FILE")
     if os.environ.get("QNX_CREDS_FILE"):
         checkout.env["QNX_CREDS_FILE"] = os.environ["QNX_CREDS_FILE"]
-    # Isolate the test's VM inventory without changing how qnx selects the shared default.
+    # Isolate the test's VM inventory without changing how ark selects the shared default.
     # Lima's SSH sockets require a short path even when pytest's checkout path is long.
     checkout.env["LIMA_HOME"] = tempfile.mkdtemp(prefix="qnx-a-", dir="/tmp")
     print(f"Acceptance Lima inventory: {checkout.env['LIMA_HOME']}", flush=True)
@@ -49,7 +50,7 @@ def require_success(result):
 
 
 def test_checkout_to_build_to_host_qemu_and_repeatable_setup(checkout):
-    """Only qnx commands create, start, mount, provision and stop resources."""
+    """Only ark commands create, start, mount, provision and stop resources."""
     prepare_live(checkout)
     instance = "qnx-acceptance-" + uuid4().hex[:10]
     assert instance not in vm_inventory(checkout)
@@ -72,7 +73,7 @@ def test_checkout_to_build_to_host_qemu_and_repeatable_setup(checkout):
     assert interrupted.returncode == 130
     incomplete = checkout.run("doctor")
     assert incomplete.returncode != 0, "Canceled setup must not be reported as a ready SDK."
-    print("Interrupted initial setup. Retrying qnx up in the same checkout.", flush=True)
+    print("Interrupted initial setup. Retrying ark up in the same checkout.", flush=True)
     require_success(checkout.up())
     assert vm_inventory(checkout)[instance]["status"] == "Running"
     original_disk = vm_inventory(checkout)[instance]["dir"]
@@ -81,7 +82,7 @@ def test_checkout_to_build_to_host_qemu_and_repeatable_setup(checkout):
 
 
 def exercise_custom_vm(checkout, instance, guest_source, original_disk):
-    # Verify the declared requirement using the vendor's inventory, independent of qnx output.
+    # Verify the declared requirement using the vendor's inventory, independent of ark output.
     inventory_script = (
         'qsc="$HOME/qnx/qnxsoftwarecenter/qnxsoftwarecenter_clt"; '
         '"$qsc" -destination "$HOME/qnx800" -offline -listInstalled'
@@ -127,7 +128,7 @@ def exercise_custom_vm(checkout, instance, guest_source, original_disk):
     require_success(checkout.run("doctor"))
 
     # A version that cannot be installed produces a recoverable setup failure.
-    valid_build_spec = YAML().load((checkout.root / "qnx.yaml").read_text())["build_environment"]
+    valid_build_spec = YAML().load((checkout.root / "arkcfg.yaml").read_text())["build_environment"]
     impossible_spec = dict(valid_build_spec)
     impossible_spec["packages"] = {"com.qnx.qnx800.target.qemuvirt": "999.0.0"}
     checkout.configure(build_environment=impossible_spec)
@@ -149,8 +150,8 @@ def exercise_custom_vm(checkout, instance, guest_source, original_disk):
     sibling_root.mkdir()
     sibling = type(checkout)(sibling_root, checkout.executable, dict(checkout.env))
     sibling_instance = instance + "-other"
-    sibling_yaml = (checkout.root / "qnx.yaml").read_text().replace(instance, sibling_instance)
-    (sibling_root / "qnx.yaml").write_text(sibling_yaml)
+    sibling_yaml = (checkout.root / "arkcfg.yaml").read_text().replace(instance, sibling_instance)
+    (sibling_root / "arkcfg.yaml").write_text(sibling_yaml)
     before_settings = {
         str(path): path.read_bytes() for path in Path(checkout.env["XDG_CONFIG_HOME"]).rglob("*") if path.is_file()
     }
@@ -232,7 +233,39 @@ def exercise_custom_vm(checkout, instance, guest_source, original_disk):
                 os.killpg(child.pid, signal.SIGKILL)
                 child.communicate(timeout=10)
 
+    exercise_hello_world(checkout, instance)
     exercise_target(checkout, instance)
+
+
+def exercise_hello_world(checkout, instance):
+    """Run the packaged scaffold on the already provisioned disposable build VM."""
+    demo = replace(checkout, root=checkout.root / "hello-demo")
+    require_success(checkout.run("init", str(demo.root)))
+    port = int(os.environ.get("ARK_ACCEPTANCE_SSH_PORT", "32289"))
+    config = YAML().load((demo.root / "arkcfg.yaml").read_text())
+    config["build_environment"]["backend"] = {"lima": {"instance": instance}}
+    config["targets"]["qemu"]["actions"]["boot"]["args"]["port"] = port
+    demo.configure(**config)
+    require_success(demo.run("build", timeout=180))
+    key = demo.root / "build/qemu-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True, timeout=20)
+    require_success(demo.run("do", "image", timeout=360))
+    require_success(demo.run("down", timeout=60))
+    try:
+        require_success(demo.run("do", "boot", timeout=120))
+        scanned = subprocess.run(
+            ["ssh-keyscan", "-T", "10", "-t", "ed25519", "-p", str(port), "127.0.0.1"],
+            capture_output=True, text=True, check=True, timeout=20,
+        )
+        (demo.root / "build/qemu-known-hosts").write_text(scanned.stdout)
+        require_success(demo.run("deploy", timeout=60))
+        result = demo.run("run")
+        require_success(result)
+        assert "Hello from QNX!" in result.stdout
+        assert vm_inventory(checkout)[instance]["status"] == "Stopped"
+    finally:
+        require_success(demo.run("do", "stop", timeout=30))
+    require_success(checkout.up(timeout=180))
 
 
 def exercise_target(checkout, instance):
@@ -241,7 +274,7 @@ def exercise_target(checkout, instance):
     strategies = checkout.root / ".qnx/strategies"
     strategies.mkdir(parents=True, exist_ok=True)
     (strategies / "image.py").write_text(
-        'from qnx_cli import StrategyContext, StrategyResult\n'
+        'from ark import StrategyContext, StrategyResult\n'
         'def run(context: StrategyContext, *, public_key: str) -> StrategyResult:\n'
         '    folder = context.project_root / "image"\n'
         '    folder.mkdir(exist_ok=True)\n'
@@ -260,7 +293,7 @@ def exercise_target(checkout, instance):
     assert vm_inventory(checkout)[instance]["status"] == "Stopped"
 
     # The chosen host port can be overridden for the live test machine.
-    port = int(os.environ.get("QNX_ACCEPTANCE_SSH_PORT", "32289"))
+    port = int(os.environ.get("ARK_ACCEPTANCE_SSH_PORT", "32289"))
     checkout.configure(targets={"qemu": {
         "arch": "x86_64",
         "connections": {"runtime": {"kind": "ssh", "session": "test", "user": "root"}},
@@ -286,12 +319,12 @@ def exercise_target(checkout, instance):
         assert "QNX" in logs.stdout
 
         # Install the checked-in project and declare authentication as connection data.
-        specification = YAML().load((checkout.root / "qnx.yaml").read_text())
+        specification = YAML().load((checkout.root / "arkcfg.yaml").read_text())
         build_spec = specification["build_environment"]
         lifecycle = specification["targets"]["qemu"]["actions"]
         example = Path(__file__).parent / "projects/rover"
         shutil.copytree(example, checkout.root, dirs_exist_ok=True)
-        services = YAML().load((checkout.root / "qnx.yaml").read_text())
+        services = YAML().load((checkout.root / "arkcfg.yaml").read_text())
         services["build_environment"] = build_spec
         services["targets"]["qemu"]["actions"].update(lifecycle)
         known_hosts = checkout.root / "known_hosts"
@@ -410,7 +443,7 @@ def test_projects_share_the_default_build_vm_unless_they_request_an_instance(che
 
     second_root = checkout.root.parent / "second default project"
     second_root.mkdir()
-    (second_root / "qnx.yaml").write_bytes((checkout.root / "qnx.yaml").read_bytes())
+    (second_root / "arkcfg.yaml").write_bytes((checkout.root / "arkcfg.yaml").read_bytes())
     (second_root / "main.c").write_bytes((checkout.root / "main.c").read_bytes())
     second = type(checkout)(second_root, checkout.executable, dict(checkout.env))
     second.configure(build_environment={"sdp": "8.0", "packages": {

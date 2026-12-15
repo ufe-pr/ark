@@ -1,8 +1,8 @@
 # CLI product contracts
 
-The suite exercises the installed `qnx` executable. Assertions concern configuration, command results, artifacts, processes, and independently observed environment or target state. Tests contain no mocks of CLI modules, private helper calls, or expected subprocess argument arrays.
+The suite exercises the installed `ark` executable. Assertions concern configuration, command results, artifacts, processes, and independently observed environment or target state. Tests contain no mocks of CLI modules, private helper calls, or expected subprocess argument arrays.
 
-Projects declare their SDK and Software Center package requirements in `qnx.yaml`.
+Projects declare their SDK and Software Center package requirements in `arkcfg.yaml`.
 
 ```yaml
 version: 2
@@ -32,28 +32,28 @@ The project architecture remains under `toolchain`. SDK selection has one source
 
 The connection fields `identity_file` and `known_hosts_file` are optional. When omitted, the connection uses normal host OpenSSH configuration, agent, identities, and known-hosts behavior. An explicit field overrides only that setting. The live test supplies both fields to isolate its temporary identity and pinned loopback host key. Project strategies consume the same optional connection data through the public strategy contract.
 
-Project strategies and Make and CMake builds are trusted by default. Set `trust_project: false` at the top level of the effective project configuration to block strategy imports and build script execution. The `--trust-project` flag can override that setting for one invocation.
+Listing actions and strategies reads declarations without importing project code. Explicit project strategy inspection and execution load the strategy from its contained path.
 
 ## Run
 
 Install a wheel into a virtual environment and point the suite at its executable.
 
 ```sh
-QNX_ACCEPTANCE_CLI=/absolute/path/to/venv/bin/qnx .venv/bin/python -m pytest -q
+ARK_ACCEPTANCE_CLI=/absolute/path/to/venv/bin/ark .venv/bin/python -m pytest -q
 ```
 
-The default is the `qnx` executable beside the test interpreter. Local tests isolate configuration and credentials. Guarded external executables fail and record attempts to access Lima, SSH, SCP, or QEMU during commands that must operate locally.
+The default is the `ark` executable beside the test interpreter. Local tests isolate configuration and credentials. Guarded external executables fail and record attempts to access Lima, SSH, SCP, or QEMU during commands that must operate locally.
 
 A failing test establishes the first observed gap. Its later steps are verified only when the test reaches them.
 
 Enable the live tests explicitly.
 
 ```sh
-QNX_ACCEPTANCE_CLI=/absolute/path/to/venv/bin/qnx \
+ARK_ACCEPTANCE_CLI=/absolute/path/to/venv/bin/ark \
   .venv/bin/python -m pytest -s tests/acceptance/test_live_lifecycle.py --run-live-acceptance
 ```
 
-The live journey requires macOS, Lima, host QEMU, saved usable myQNX credentials, and enough disk space for its build VMs. The test invokes `qnx up` through a controllable terminal and automatically responds to the known QNX license acceptance prompt, using the operator's standing acceptance for this test. It also handles the vendor pager and the install-selection prompt. No interactive operator is needed. The tests leave VM creation and mount management to the CLI. Set `QNX_ACCEPTANCE_SSH_PORT` if the default test port 32289 is occupied.
+The live journey requires macOS, Lima, host QEMU, saved usable myQNX credentials, and enough disk space for its build VMs. The test invokes `ark up` through a controllable terminal and automatically responds to the known QNX license acceptance prompt, using the operator's standing acceptance for this test. It also handles the vendor pager and the install-selection prompt. No interactive operator is needed. The tests leave VM creation and mount management to the CLI. Set `ARK_ACCEPTANCE_SSH_PORT` if the default test port 32289 is occupied.
 
 Lima observations establish which VMs exist, whether each is running or stopped, whether the same disk is reused, whether guest build processes have exited, and whether the guest can still access a checkout after a command. QSC's `-listInstalled` reports the actual SDK package IDs and versions. Comparing this inventory before and after `doctor` checks that diagnostics installed nothing. Checking it after `up` verifies that the requested package was installed, including after a requirement changes. It uses SSH and SCP independently to confirm target process retirement, permissions, and byte equality. An authored project action invokes the SDK image builder through the public strategy interface.
 
@@ -81,16 +81,15 @@ The custom VM is named `qnx-acceptance-<unique suffix>`. The shared-default test
 | Failed activation can be recovered | Failed readiness preserves the active healthy release, corrected project retries successfully |
 | Component actions resolve their own files | Executing a component recipe from the root and a nested directory uses the component source and artifact paths |
 | Configuration composition remains inspectable | Source-relative fragments, include order, whole-record replacement, provenance, cycle and source diagnostics |
-| Scope and action names are explicit | Target selection, stale selection, project scope, exact qualified action names |
-| Project trust defaults to on and can be disabled | Default execution succeeds, config opt-out blocks project code before imports, and the CLI flag overrides the opt-out for one invocation. Discovery skips imports and rejects escaping symlinks |
+| Target resolution and action names are predictable | Implicit sole target, explicit selection, stale selection, project scope, exact qualified action names |
+| Projects can declare strategies | Discovery skips imports, strategy resolution rejects escaping symlinks, and explicit execution validates typed arguments |
 | Known workflow inputs are validated before effects | Missing typed argument rejects a workflow before its first action changes a file |
 | Secrets are protected at the CLI boundary | Configuration redaction, private exception messages, rejection of unusable credentials and unverified installers |
-| Clean removes declared outputs | Unrelated files survive and repeated clean succeeds |
 | Shutdown preserves development state | Target stop and build down leave the build VM stopped and its disk available |
 
 Action preview is deferred and is outside the required acceptance contract for this iteration. Graph validation, argument validation, and replacement warnings are checked when executing actions. Configuration and action listing remain read-only.
 
-The local workflow tests use authored strategies and files to verify orchestration contracts. The live journey separately uses the checked-in [rover fixture](projects/rover/qnx.yaml), two compiled QNX services, and actual transfers and processes.
+The local workflow tests use authored strategies and files to verify orchestration contracts. The live journey separately uses the checked-in [rover fixture](projects/rover/arkcfg.yaml), two compiled QNX services, and actual transfers and processes.
 
 ## Verification boundaries
 

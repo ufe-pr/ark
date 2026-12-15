@@ -1,4 +1,4 @@
-# QNX CLI product and implementation plan
+# ark product and implementation plan
 
 12 December 2026
 
@@ -8,7 +8,7 @@ This plan supersedes the v0.4 implementation plan and the separate status log. T
 
 Give developers a short path from a checkout to a working QNX build, and from a built artifact to the right operation on a board or VM. A developer should be able to discover the available actions and see what they will affect before running them. A small app should have a short configuration, while a multi-service or BSP project should be able to organize its workflow across several files.
 
-- The build environment answers **where the SDK tools execute**. `qnx up`, `qnx doctor`, and `qnx env shell` manage or inspect it.
+- The build environment answers **where the SDK tools execute**. `ark up`, `ark doctor`, and `ark env shell` manage or inspect it.
 - A target answers **which board, VM, or guest an action addresses**. It can exist in the project config before it boots or has a network address.
 - An artifact answers **which file the action consumes or produces**. A QNX executable, loadable module, IFS, and VM disk can have different compatibility checks.
 - An action answers **what will happen**. A target offers the actions explicitly listed in its effective `actions` map. Connections supply parameters to those actions. A workflow orders actions explicitly.
@@ -23,8 +23,8 @@ The repository survey covered 32 distinct GitHub repositories. Of those sampled,
 | --- | --- |
 | Setup and licensing | Fresh Ubuntu 22.04.5 AArch64 Lima onboarding installed QSC 2.0.4 and the SDP 8.0 baseline `com.qnx.qnx800/8.0.0.00141T202311271501L`. `-verifyInstallation` and a real build passed. License sync omitted the deployed entitlement in the tested account, and explicit activation succeeded. QSC wrote sensitive values to diagnostic logs during one check even when given a private options file. The current runner uses private inputs and redacts checked literals on normal completion. |
 | macOS build host | On Apple Silicon, Lima 2.3.1 with VZ, Rosetta binfmt, and an amd64 runtime ran the Linux x86-64 QNX compiler in Debian 12 and Ubuntu 22.04 guests. GCC 12.2.0 produced AArch64 and x86-64 QNX ELF executables with the QNX dynamic loader. Make and CMake also linked real binaries for both architectures. This translated host setup is experimental. |
-| CLI and environment shell | The installed wheel worked outside the checkout. `qnx init` scaffolded a project and `qnx env shell` opened the saved Debian guest with SDP loaded, ran `qcc -V`, and returned the shell's exit status. The default suite passed 85 tests with one opt-in integration test skipped. Previous live compiler runs covered both target architectures and a compiler failure that left no new artifact. |
-| QNX application runtime | On 11 December 2026, QEMU 7.2.22 used software emulation inside `qnx-dev` to boot an x86-64 QNX 8.0.0 image. macOS connected through a loopback-only SSH forward and tunnel. `qnx deploy --target qemu` preserved executable permissions and the remote file matched the local ELF byte for byte. `qnx run --target qemu` printed `Hello from QNX!` and exited 0. |
+| CLI and environment shell | The installed wheel worked outside the checkout. The `init` command scaffolded a project and `env shell` opened the saved Debian guest with SDP loaded, ran `qcc -V`, and returned the shell's exit status. The default suite passed 85 tests with one opt-in integration test skipped. Previous live compiler runs covered both target architectures and a compiler failure that left no new artifact. |
+| QNX application runtime | On 11 December 2026, QEMU 7.2.22 used software emulation inside `qnx-dev` to boot an x86-64 QNX 8.0.0 image. macOS connected through a loopback-only SSH forward and tunnel. The `deploy --target qemu` command preserved executable permissions and the remote file matched the local ELF byte for byte. The `run --target qemu` command printed `Hello from QNX!` and exited 0. |
 | Open integration work | Native x86-64 Linux execution and Lima process cancellation still need live coverage. Physical-media staging, board netboot, and Hypervisor guest startup have no live workflow verification in this repo. An earlier AArch64 image attempt lacked `startup-qemu-virt`, and an attempted Hypervisor host build lacked Hypervisor Core. Check installation and entitlement on the actual host before scheduling either milestone. |
 
 The old documents remain in Git. Use `git show f549818:STATUS.md` for the detailed verification history and `git show f549818:qnx-cli-implementation-plan-v0.4.md` for the original plan. Vendor references for the build baseline and image prerequisites are the [SDP release notes](https://www.qnx.com/developers/docs/relnotes8.0/com.qnx.doc.release_notes/topic/sdp8_rn.html), [QSC CLI](https://www.qnx.com/developers/docs/qsc/com.qnx.doc.qsc.user_guide/topic/commandline_qsc.html), [Lima multi-architecture support](https://lima-vm.io/docs/config/multi-arch/), and [QNX QEMU startup package](https://myqnx.com/developers/docs/relnotes8.0/com.qnx.doc.release_notes/topic/8.0.1_prod_release_notes/8.0.1_device_drivers.html).
@@ -33,17 +33,16 @@ The old documents remain in Git. Use `git show f549818:STATUS.md` for the detail
 
 | Command | Contract |
 | --- | --- |
-| `qnx target list` | List configured targets, architecture and platform facts when present, and the saved selection. |
-| `qnx target show NAME` | Show one target's declared actions, connections, and which local resources still need configuration. |
-| `qnx target select NAME` | Save a known target in `.qnx/config/local.yaml`. An interactive invocation without a name opens a picker. |
-| `qnx action list --target NAME` | List the exact action names exposed for this target, with their summaries and configured effects. |
-| `qnx action plan ACTION --target NAME` | Expand the action in order. Show the chosen strategies, inputs, destinations, relevant prerequisites, changes to inherited actions, and any unresolved values. |
-| `qnx do ACTION --target NAME` | Run the exact declared action. A leaf can take explicit `--arg name=value` overrides. |
-| `qnx config show --origin` | Show the effective config and the source file and line for overridden values. Redact designated sensitive values. |
+| `ark target list` | List configured targets, architecture and platform facts when present, and the saved selection. |
+| `ark target show NAME` | Show one target's declared actions, connections, and which local resources still need configuration. |
+| `ark target select NAME` | Save a known target in `.qnx/config/local.yaml`. An interactive invocation without a name opens a picker. |
+| `ark action list --target NAME` | List the exact action names exposed for this target, with their summaries and configured effects. |
+| `ark do ACTION --target NAME` | Run the exact declared action. A leaf can take explicit `--arg name=value` overrides. |
+| `ark config show --origin` | Show the effective config and the source file and line for overridden values. Redact designated sensitive values. |
 
-A target-scoped command takes `--target NAME` or a saved selection. Without either, report the choices and how to select one. Warn if a saved target has disappeared and ask for an explicit choice. `--scope project` selects the root `actions` map for operations that need only a build environment or local files. It is mutually exclusive with `--target`. Each run fixes its target identity at planning time.
+A target-scoped command uses `--target NAME`, a valid saved selection, or the sole configured target when there is no saved selection. Report the choices when there are multiple targets or when the saved target has disappeared. `--scope project` selects the root `actions` map for operations that need only a build environment or local files. It is mutually exclusive with `--target`. Each run fixes its target identity at planning time.
 
-`qnx do` is the execution command. Top-level shortcuts such as `qnx dev`, `qnx build`, `qnx deploy`, and `qnx run` dispatch as `qnx do` with their exact literal names in v2. A missing shortcut action should point to `qnx action list`. A qualified name such as `gateway:deploy` is a single action ID. The CLI reserves a colon for the qualifier separator and does not build an action ID from positional component names. When an invocation uses a saved selection, display the resolved action and target before execution.
+`ark do` is the execution command. Top-level shortcuts such as `ark dev`, `ark build`, `ark deploy`, and `ark run` dispatch as `ark do` with their exact literal names in v2. A missing shortcut action should point to `ark action list`. A qualified name such as `gateway:deploy` is a single action ID. The CLI reserves a colon for the qualifier separator and does not build an action ID from positional component names. When an invocation uses a saved selection, display the resolved action and target before execution.
 
 Forward arguments after `--` only to a leaf that declares a receiving argument, for example `forward_args: argv`. Reject supplying the same argument through both `--arg` and `--`. Workflow steps pass parameters through their explicit `args` mappings. Project authors can declare a `dev` workflow with build, deploy, and run steps, while a `run` action can launch an existing remote executable on its own.
 
@@ -54,7 +53,7 @@ Inventory, selection, and planning work without contacting a target or importing
 A small project can declare its four target actions inline. It can split them into fragments or extract recipes as it grows.
 
 ```yaml
-# qnx.yaml
+# arkcfg.yaml
 version: 2
 project: {name: hello}
 toolchain: {sdp: "8.0", architecture: x86_64}
@@ -77,14 +76,14 @@ targets:
         steps: [build, deploy, run]
 ```
 
-Use `qnx target select qemu` and `qnx action plan dev` to inspect this project. Run `qnx dev` when the QNX VM is reachable at the configured endpoint.
+Use `ark target show qemu` and `ark action list --target qemu` to inspect this project. Run `ark dev` when the QNX VM is reachable at the configured endpoint.
 
 ## Configuration for a multi-service project
 
 A root file composes component fragments and a lab target. Each fragment owns its build and service details. The root file explicitly publishes actions for the target and wires them into a workflow.
 
 ```yaml
-# qnx.yaml
+# arkcfg.yaml
 version: 2
 project: {name: rover}
 toolchain: {sdp: "8.0", architecture: aarch64le}
@@ -204,21 +203,20 @@ resources:
 ```
 
 ```sh
-qnx action list --target lab-pi5
-qnx action plan dev --target lab-pi5
-qnx do gateway:build --target lab-pi5
-qnx do gateway:deploy --target lab-pi5
-qnx do gateway:run --target lab-pi5 -- --verbose
-qnx do telemetry:deploy --target lab-pi5
-qnx do telemetry:activate --target lab-pi5 --arg release='"20261212-003"'
-qnx dev
+ark action list --target lab-pi5
+ark do gateway:build --target lab-pi5
+ark do gateway:deploy --target lab-pi5
+ark do gateway:run --target lab-pi5 -- --verbose
+ark do telemetry:deploy --target lab-pi5
+ark do telemetry:activate --target lab-pi5 --arg release='"20261212-003"'
+ark dev
 ```
 
-The Makefiles in this example need rules that write the requested `QNX_OUTPUT` path. The project supplies `project:stage-release` and `project:activate-service` in `.qnx/strategies/stage-release.py` and `.qnx/strategies/activate-service.py`. Activation takes a release supplied by the operator or by the named staging step. `qnx dev` uses that exact staged release and waits for activation readiness before starting the gateway.
+The Makefiles in this example need rules that write the requested `QNX_OUTPUT` path. The project supplies `project:stage-release` and `project:activate-service` in `.qnx/strategies/stage-release.py` and `.qnx/strategies/activate-service.py`. Activation takes a release supplied by the operator or by the named staging step. `ark dev` uses that exact staged release and waits for activation readiness before starting the gateway.
 
 ### Inheritance and local overrides
 
-1. Find the nearest ancestor containing `qnx.yaml`. Resolve `extends` entries relative to the file declaring them. Traverse them depth-first in listed order and apply each canonical file once, before its consumers. Report cycles with the full include chain. Apply the root file after its parents and the gitignored local overlay last. The root owns the schema version. Fragments can be partial.
+1. Find the nearest ancestor containing `arkcfg.yaml`. Resolve `extends` entries relative to the file declaring them. Traverse them depth-first in listed order and apply each canonical file once, before its consumers. Report cycles with the full include chain. Apply the root file after its parents and the gitignored local overlay last. The root owns the schema version. Fragments can be partial.
 2. Merge configuration by explicit schema rules. Combine named targets, components, resources, and actions by ID. Merge a target's structural fields and named maps, but treat a named connection, artifact, recipe, resource, or action as a whole record when replaced. Replace lists, including workflow steps, as units. Binding `args` can override recipe arguments by key for the selected strategy. Replacing a strategy definition brings its own argument map.
 3. Preserve the file and line of each effective definition and the definitions it superseded. An action or recipe replacement that changes behavior emits a warning showing the old and new sources and a readable diff. For a workflow replacement, show added, removed, or reordered steps. Emit the warning before any affected execution, including in noninteractive mode. Configuration reads can calculate the replacement in memory to describe it. A future config writer must show the same diff before writing the override to disk. Diagnostics go to stderr so structured output stays parseable.
 4. Resolve a component `root` relative to the file that declares it and artifact paths relative to the effective component root. Resolve inline strategy arguments according to their schemas. Keep opaque argument strings intact. Parse YAML as data, reject duplicate keys and unknown schema fields, and validate the completed config after merging so fragments can reference one another.
@@ -230,7 +228,7 @@ Example replacement diagnostic:
 
 ```text
 Warning: lab-pi5 action 'dev' is replaced
-  Inherited   qnx.yaml:19
+  Inherited   arkcfg.yaml:19
     telemetry:build → gateway:build → telemetry:deploy → gateway:deploy
     → telemetry:activate → gateway:run
   Replacement .qnx/config/local.yaml:9
@@ -254,19 +252,19 @@ Warning: lab-pi5 action 'dev' is replaced
 
 1. Resolve the requested action and its scope once. Expand named steps and check action and recipe recursion, duplicate step IDs, unknown connections, argument references, and references to outputs that are missing or come later. Capture one config snapshot for the run.
 2. Build a plan from the resolved steps, strategy references, inputs, outputs, effects, and diagnostics. For a built-in, show the concrete operation and destination. For project code, show the declared summary, strategy identity, and resolved inputs. Plans describe unknown runtime values as pending. They do not boot, transfer, probe a remote system, or import project code. Validate what is available locally and identify checks deferred to execution.
-3. Display the target and action at invocation, and surface merge warnings before the first step. Once project trust is established, use the existing typed strategy runner for leaf validation. A declared dependency on an earlier output can satisfy input planning, but the runtime must validate the output before using it. A standalone deployment with a missing artifact fails with its expected path and action name.
+3. Display the target and action at invocation, and surface merge warnings before the first step. Use the existing typed strategy runner for leaf validation. A declared dependency on an earlier output can satisfy input planning, and the runtime validates the output before using it. A standalone deployment with a missing artifact fails with its expected path and action name.
 4. Execute the declared sequence. Preserve child exit status where the transport exposes it and return 130 for a user interrupt. Report completed steps and failed checks. Keep artifact or release IDs scoped to that run, with separate handling for an explicit user-supplied release. Leave retries, cleanup, and rollback to the strategies or named workflows that specify them. For release uploads, use separate staging directories and let the activation strategy implement the service's commit and readiness procedure.
 5. For QEMU and other managed targets, treat a running VM and its connection details as execution state. A boot strategy can return a typed endpoint or save a session record identified by the target and VM instance. A run or deploy action can explicitly use that session. A stale session reports the missing VM or endpoint. The operator can invoke the declared boot action to recover it.
 
 ### Reuse and packaging
 
-Keep Python 3.11+, Typer, Pydantic, ruamel.yaml, and the existing wheel entry point. Keep command registration in [cli.py](src/qnx_cli/cli.py). Add target and action commands under [commands](src/qnx_cli/commands) and keep loading, planning, and execution callable independently of Typer. Preserve source provenance in the loader and a plain structured plan in the planner so terminal and JSON output share semantics.
+Keep Python 3.11+, Typer, Pydantic, and ruamel.yaml. The wheel installs the `ark` command registered in [cli.py](src/ark/cli.py). Add target and action commands under [commands](src/ark/commands) and keep loading, planning, and execution callable independently of Typer. Preserve source provenance in the loader and a plain structured plan in the planner so terminal and JSON output share semantics.
 
-Reuse `StrategyContext`, `StrategyResult`, keyword argument validation, and existing trust decisions. Add a v2 catalog that maps public IDs `qcc`, `make`, `cmake`, `scp.copy`, and `ssh.exec` to the existing implementation files for `build/qcc`, `build/make`, `build/cmake`, `deploy/scp`, and `run/ssh`. Resolve `project:NAME` to `.qnx/strategies/NAME.py` inside the project and apply the existing path containment and trust checks. Strategy discovery supplies implementations for actions the project has explicitly declared. [Config loader](src/qnx_cli/config.py) · [Strategy runner](src/qnx_cli/strategy.py) · [Public contracts](src/qnx_cli/contracts.py)
+Reuse `StrategyContext`, `StrategyResult`, and keyword argument validation. The v2 catalog maps public IDs such as `qcc`, `make`, `scp.copy`, and `ssh.exec` to their strategies. Resolve `project:NAME` to `.qnx/strategies/NAME.py` inside the project and enforce path containment. Defer the CMake adapter until it can establish that the requested build produced the reported artifact. [Config loader](src/ark/config.py) · [Strategy runner](src/ark/strategy.py) · [Public contracts](src/ark/contracts.py)
 
-Add explicit resolved architecture and connection information where the existing strategies had read project-wide or SSH-shaped target fields. Keep using `BuildEnvironment` for native and Lima execution and host OpenSSH for transfers. Preserve host-key checks, secure argument boundaries, and existing error handling when adapting deploy and run. [Environment backend](src/qnx_cli/environment.py)
+Add explicit resolved architecture and connection information where the existing strategies had read project-wide or SSH-shaped target fields. Keep using `BuildEnvironment` for native and Lima execution and host OpenSSH for transfers. Preserve host-key checks, secure argument boundaries, and existing error handling when adapting deploy and run. [Environment backend](src/ark/environment.py)
 
-Select strategies through explicit action declarations. Use the v2 hello-world template for `qnx init` after the packaged CLI and live VM round trip pass.
+Select strategies through explicit action declarations. Use the v2 hello-world template for `ark init` after the packaged CLI and live VM round trip pass.
 
 ## Workflows the design must cover
 
@@ -288,16 +286,16 @@ Select strategies through explicit action declarations. Use the v2 hello-world t
 
 ## Delivery sequence and acceptance gates
 
-1. **Configuration and inspection.** Add v2 `extends`, component recipes, exact action declarations, config provenance, and replacement warnings. Deliver `qnx target list/show/select`, `qnx action list/plan`, and `qnx config show --origin`. Verify the two-component example from a root and a nested directory. Use source-marked fixtures for duplicate keys, cycles, missing parents, override ordering, and replacement diagnostics. Check that discovery and planning leave the SDK, target, and selection untouched.
-2. **Real application round trip.** Add `qnx do`, single-step and ordered workflow execution, trust checks, and named artifact validation. Connect the existing implementations through `qcc`, `make`, `scp.copy`, and `ssh.exec`. Verify `make_rule` against a real Makefile. Verify an installed wheel can build an x86-64 app in the existing Lima environment, transfer it to QNX in QEMU, and run it. Record the QNX version, ELF architecture, byte match, executable mode, output, and exit status.
+1. **Configuration and inspection.** Add v2 `extends`, component recipes, exact action declarations, config provenance, and replacement warnings. Deliver `ark target list/show/select`, `ark action list`, and `ark config show --origin`. Verify the two-component example from a root and a nested directory. Use source-marked fixtures for duplicate keys, cycles, missing parents, override ordering, and replacement diagnostics. Check that discovery and planning leave the SDK, target, and selection untouched.
+2. **Real application round trip.** Add `ark do`, single-step and ordered workflow execution, and named artifact validation. Connect the existing implementations through `qcc`, `make`, `scp.copy`, and `ssh.exec`. Verify `make_rule` against a real Makefile. Verify an installed wheel can build an x86-64 app in the existing Lima environment, transfer it to QNX in QEMU, and run it. Record the QNX version, ELF architecture, byte match, executable mode, output, and exit status.
 3. **Multi-service handoff.** Implement named result bindings and test stage-to-activate with two staged release IDs. Demonstrate that `dev` uses the ID from its own staging step, waits for readiness, and starts the gateway afterward. Test partial failures and unavailable outputs. Inspect preview and stderr/JSON separation in noninteractive mode. Verify that overriding `dev` warns before the first side effect.
 4. **Target lifecycle and BSP examples.** Add one QEMU boot strategy that provides a usable runtime connection, then exercise existing deploy and run actions against it. Add a prepared-media staging example and a board-specific netboot strategy only when their inputs and hardware are available. Record VM and hardware outcomes individually. Add Hypervisor lifecycle support after the necessary packages, supported host, and guest boot are verified.
-5. **Remaining CLI work.** Use the same action and inspection surface for `qnx clean`, environment inspection, `qnx down`, debugging, logs, and test workflows where appropriate. `qnx down` stops the managed build VM and preserves its data. Define the scope of `clean` from known build outputs. Track native Linux and Lima cancellation coverage separately from individual target adapters.
+5. **Remaining CLI work.** Use the same action and inspection surface for environment inspection, `ark down`, debugging, logs, and test workflows where appropriate. `ark down` stops the managed build VM and preserves its data. Track native Linux and Lima cancellation coverage separately from individual target adapters.
 
 ### Verification discipline
 
 - Run the default suite with `.venv/bin/python -m pytest -q`. Keep licensing, installer, VM, and board operations in opt-in integration checks. Test config and plan behavior with dummy strategies and verify a live result before claiming runtime support.
-- Cover source-relative includes, missing and stale selections, exact action names, input and output typing, paths with spaces, and argument forwarding. Exercise project trust before imports and when a workflow contains several project strategies. Protect the local selection file from lost updates and verify that previews perform zero target actions.
+- Cover source-relative includes, missing and stale selections, exact action names, input and output typing, paths with spaces, and argument forwarding. Verify that listings skip project imports and that strategies stay within their project directory. Protect the local selection file from lost updates and verify that inspection performs zero target actions.
 - Keep the QSC installer origin and integrity checks, interactive vendor agreement, license reuse, private options files, log redaction, and compiler smoke test in the provisioning path. Keep credentials, keys, proprietary installers, and activated images out of project config and Git.
 - Publish milestone evidence in this document or link the relevant verification commit. Distinguish unit, simulated subprocess, Linux transport, QNX VM, and physical-board results. Record which operation and target were actually exercised.
 
@@ -308,7 +306,7 @@ Select strategies through explicit action declarations. Use the v2 hello-world t
 | Gate | Observed result |
 | --- | --- |
 | Configuration and inspection | The documented two-component `lab-pi5` example expanded identically from the root and a nested directory. Tests covered source-marked YAML errors, replacement history, exact action names, selection, and pending outputs. A sentinel verified planning skipped project module imports. The interactive picker saved the target chosen with Down and Enter. Twelve concurrent CLI selections preserved comments and resource settings while repeated reads succeeded. |
-| Toolchain and packaging | The installed wheel scaffolded a v2 project and `qnx doctor` verified GCC 12.2.0 and a writable Lima mount. QNX Software Center reverified the existing SDP and reported zero errors. The full suite passed 102 tests with the live integration enabled. That test built AArch64 and x86-64 executables and verified an intentional compiler failure left its destination absent. The default suite passed 101 tests with one integration skip. |
+| Toolchain and packaging | The installed wheel scaffolded a v2 project and the `doctor` command verified GCC 12.2.0 and a writable Lima mount. QNX Software Center reverified the existing SDP and reported zero errors. The full suite passed 102 tests with the live integration enabled. That test built AArch64 and x86-64 executables and verified an intentional compiler failure left its destination absent. The default suite passed 101 tests with one integration skip. |
 | Application round trip | The installed wheel built on Debian 12 in Lima and ran on x86-64 QNX 8.0.0 build `2026/10/30-09:10:05EDT` under QEMU 7.2.22. The hello-world ELF used `/usr/lib/ldqnx-64.so.2`. SCP preserved mode `0755`, and the downloaded copy matched byte for byte. The scaffold printed `Hello from QNX!` and exited 0. A second executable printed a literal argument containing spaces and a semicolon and returned 23 through SSH. |
 | Multi-service handoff | GNU Make built telemetry with its named `make_rule`, and `qcc` built the gateway. The final wheel staged distinct releases `8d17d993733f` and `14dfaab5c67c` on QNX. Activation waited for the latter release's readiness file before the gateway ran and reported the same ID. A separate live staging step returned the wrong output key. The workflow reported the completed build and skipped activation and launch. The replacement warning preceded execution, and the JSON preview parsed independently of stderr. |
 | QEMU lifecycle and logs | `qemu.boot` started the image as a temporary disk snapshot with a loopback SSH forward. The selected session supplied the connection for a subsequent deploy and run, and `qemu.logs` returned the QNX serial banner. After SSH stopped, the CLI reported the unavailable endpoint. After `qemu.stop`, it reported the stale session. |
@@ -316,7 +314,7 @@ Select strategies through explicit action declarations. Use the v2 hello-world t
 | Debugging, test, and clean | `gdb.qconn` attached to the disposable test executable through a loopback SSH tunnel, captured a backtrace containing `wait_for_debugger`, and detached. CMake 3.31.6 identified QCC 12.2.0 and built an app that printed `Hello from QNX CMake!` over SSH. A pinned `test` workflow also ran the active gateway. `files.clean` previewed and removed its declared build output. [QNX debugger example](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.prog/topic/devel_Debug_session.html). |
 | Driver and module actions | An x86-64 resource-manager test driver was built, copied, launched, and restarted by declared actions. The process ID changed, and `/dev/qnx-v2-probe` became ready again. A separate workflow started an alternate `io-sock` instance and loaded `mods-phy.so`. Its scoped `sysctl` reported `qnx.module.phy`. [QNX io-sock driver management](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.io_sock/topic/start_io-sock.html), [QNX resource manager example](https://qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.resmgr/topic/skeleton_SIMPLE_ST_EG.html). |
 | Lima cancellation | The first live SIGINT probe exposed a command that remained active in the guest. With the guest subprocess supervisor, SIGINT returned 130, printed `Canceled.`, and ended the guest process. |
-| Build environment lifecycle | `qnx env show` read the saved Lima environment and `qnx env shell` loaded the SDK and relayed shell exit status 17. `qnx down` stopped `qnx-dev` and preserved its environment record. The original Lima configuration was restored, the VM restarted, and its existing SDK was still present. |
+| Build environment lifecycle | The `env show` command read the saved Lima environment and `env shell` loaded the SDK and relayed shell exit status 17. The `down` command stopped `qnx-dev` and preserved its environment record. The original Lima configuration was restored, the VM restarted, and its existing SDK was still present. |
 
 ### Gates awaiting prerequisites
 

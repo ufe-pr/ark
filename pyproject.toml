@@ -1,25 +1,29 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "qnx-cli"
+name = "arkup"
 version = "0.1.0"
 description = "Build QNX projects with an existing QNX SDP"
+readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = ["typer>=0.12", "pydantic>=2,<3", "ruamel.yaml>=0.18", "rich>=13", "questionary>=2,<3"]
 
+[project.urls]
+Repository = "https://github.com/ufe-pr/ark"
+
 [project.scripts]
-qnx = "qnx_cli.cli:main"
+ark = "ark.cli:main"
 
-[tool.setuptools]
-packages = ["qnx_cli", "qnx_cli.commands", "qnx_cli.provisioning"]
-
-[tool.setuptools.package-dir]
-qnx_cli = "src/qnx_cli"
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["ark", "ark.*"]
 
 [tool.setuptools.package-data]
-qnx_cli = ["templates/lima.yaml", "templates/hello-world/*", "templates/cmake/*.cmake", "strategies/builtins/*/*.py"]
+ark = ["templates/lima.yaml", "templates/hello-world/*", "templates/cmake/*.cmake"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

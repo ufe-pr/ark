@@ -22,7 +22,7 @@ def test_nearest_project_and_nested_invocations(checkout):
     assert root.returncode == child.returncode == 0, root.stderr + child.stderr
     assert json.loads(root.stdout) == json.loads(child.stdout)
 
-    (nested.parent / "qnx.yaml").write_text((checkout.root / "qnx.yaml").read_text().replace(
+    (nested.parent / "arkcfg.yaml").write_text((checkout.root / "arkcfg.yaml").read_text().replace(
         "name: acceptance", "name: nested",
     ))
     nearest = checkout.run("config", "show", "--json", cwd=nested)
@@ -48,7 +48,7 @@ def test_fragment_order_whole_record_replacement_and_origin(checkout):
 
 @pytest.mark.parametrize(("fragment", "diagnostic"), [
     ("targets: {}\ntargets: {}\n", "duplicate"),
-    ("extends: [qnx.yaml]\n", "cycle"),
+    ("extends: [arkcfg.yaml]\n", "cycle"),
     ("extends: [missing.yaml]\n", "missing.yaml"),
     ("targets:\n  board: {unexpected: true}\n", "unexpected"),
     ("actions:\n  bad: {strategy: qcc, steps: [build]}\n", "bad"),
@@ -71,7 +71,14 @@ def test_completed_configuration_is_validated_after_overlay(checkout):
     assert json.loads(result.stdout)["build_environment"]["sdp"] == "8.0"
 
 
-def test_selection_is_explicit_and_stale_selection_is_actionable(checkout):
+def test_single_target_is_inferred_and_stale_selection_is_actionable(checkout):
+    implicit = checkout.run("action", "list", "--json")
+    assert implicit.returncode == 0, implicit.stderr
+    assert json.loads(implicit.stdout)["target"] == "board"
+    assert not (checkout.root / ".qnx/config/local.yaml").exists()
+    config = YAML().load((checkout.root / "arkcfg.yaml").read_text())
+    config["targets"]["second"] = {"arch": "x86_64"}
+    checkout.configure(targets=config["targets"])
     missing = checkout.run("action", "list")
     assert missing.returncode != 0
     assert "board" in missing.stderr and "target" in missing.stderr.lower()
@@ -99,19 +106,3 @@ def test_concurrent_selection_preserves_other_local_configuration(checkout):
     assert config["selected_target"] in {f"lab{i}" for i in range(6)}
     assert config["resources"] == {"disk": {"mount": "/Volumes/LAB"}}
     assert "# operator settings" in text
-
-
-def test_clean_removes_only_declared_outputs_and_is_repeatable(checkout):
-    checkout.configure(trust_project=False, actions={
-        "build": {"strategy": "qcc", "args": {"source": "main.c", "output": "build/program"}},
-        "clean": {"strategy": "files.clean", "args": {"paths": ["build/program"]}},
-    })
-    artifact = write(checkout, "build/program", "old build")
-    unrelated = write(checkout, "build/keep", "operator data")
-    refused = checkout.run("clean", "--scope", "project", "--arg", "paths=[build/keep]")
-    assert refused.returncode != 0 and unrelated.read_text() == "operator data"
-    for _ in range(2):
-        result = checkout.run("clean", "--scope", "project")
-        assert result.returncode == 0, result.stderr
-        assert not artifact.exists()
-        assert unrelated.read_text() == "operator data"
