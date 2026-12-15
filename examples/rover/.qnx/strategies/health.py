@@ -10,7 +10,7 @@ def run(context: StrategyContext, *, connection: str) -> StrategyResult:
                       "-o", "StrictHostKeyChecking=yes", "-o", "BatchMode=yes"]
     result = subprocess.run(
         ["ssh", *authentication, "-p", str(endpoint.port), f"{endpoint.user}@{endpoint.host}",
-         'release=$(cat /tmp/qnx-acceptance/active) && folder=/tmp/qnx-acceptance/$release && '
+         'release=$(cat /tmp/ark-rover/active) && folder=/tmp/ark-rover/$release && '
          '"$folder/gateway" --check "$folder"'],
         capture_output=True, text=True,
     )

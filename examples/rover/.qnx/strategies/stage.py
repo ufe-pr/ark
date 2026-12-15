@@ -12,7 +12,7 @@ def run(context: StrategyContext, *, connection: str, files: list[dict]) -> Stra
                       "-o", "StrictHostKeyChecking=yes", "-o", "BatchMode=yes"]
     remote = f"{endpoint.user}@{endpoint.host}"
     release = uuid4().hex[:12]
-    folder = f"/tmp/qnx-acceptance/{release}"
+    folder = f"/tmp/ark-rover/{release}"
     subprocess.run(["ssh", *authentication, "-p", str(endpoint.port), remote, shlex.join(["mkdir", "-p", folder])], check=True)
     for artifact in files:
         subprocess.run(["scp", *authentication, "-p", "-P", str(endpoint.port), artifact["path"],

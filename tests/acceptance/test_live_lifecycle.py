@@ -318,15 +318,29 @@ def exercise_target(checkout, instance):
         require_success(logs)
         assert "QNX" in logs.stdout
 
-        # Install the checked-in project and declare authentication as connection data.
+        # Use the published example with this test's QEMU lifecycle and SSH settings.
         specification = YAML().load((checkout.root / "arkcfg.yaml").read_text())
         build_spec = specification["build_environment"]
-        lifecycle = specification["targets"]["qemu"]["actions"]
-        example = Path(__file__).parent / "projects/rover"
-        shutil.copytree(example, checkout.root, dirs_exist_ok=True)
+        test_target = specification["targets"]["qemu"]
+        example = Path(__file__).resolve().parents[2] / "examples" / "rover"
+        shutil.copyfile(example / "arkcfg.yaml", checkout.root / "arkcfg.yaml")
+        for directory in (".qnx/strategies", "services"):
+            shutil.copytree(
+                example / directory, checkout.root / directory, dirs_exist_ok=True,
+                ignore=shutil.ignore_patterns(".DS_Store", "__pycache__", "build"),
+            )
         services = YAML().load((checkout.root / "arkcfg.yaml").read_text())
         services["build_environment"] = build_spec
-        services["targets"]["qemu"]["actions"].update(lifecycle)
+        rover_target = services["targets"]["qemu"]
+        actions = rover_target["actions"]
+        actions.update(test_target["actions"])
+        steps = actions["dev"]["steps"]
+        # Stage an extra release to prove that activation follows the named output.
+        stage = next(
+            index for index, step in enumerate(steps)
+            if isinstance(step, dict) and step.get("action") == "stage"
+        )
+        steps.insert(stage, {"action": "stage", "id": "previous"})
         known_hosts = checkout.root / "known_hosts"
         scanned = subprocess.run(
             ["ssh-keyscan", "-t", "ed25519", "-T", "10", "-p", str(port), "127.0.0.1"],
@@ -337,8 +351,10 @@ def exercise_target(checkout, instance):
         authentication = ["-i", str(key), "-o", f'UserKnownHostsFile="{known_hosts}"',
                           "-o", "StrictHostKeyChecking=yes", "-o", "BatchMode=yes"]
         host_ssh = ["ssh", *authentication, "-p", str(port), "root@127.0.0.1"]
-        connection = services["targets"]["qemu"]["connections"]["runtime"]
-        connection.update(identity_file=str(key), known_hosts_file=str(known_hosts))
+        rover_target["connections"]["runtime"] = {
+            **test_target["connections"]["runtime"],
+            "identity_file": str(key), "known_hosts_file": str(known_hosts),
+        }
         checkout.configure(**services)
         require_success(checkout.up(timeout=180))
 
@@ -367,7 +383,7 @@ def exercise_target(checkout, instance):
         # Built-in deploy and run work with an existing artifact while the SDK VM is off.
         require_success(checkout.run("do", "gateway:deploy", "--target", "qemu"))
         launched = checkout.run("do", "gateway:run", "--target", "qemu", "--", "--check",
-                                f"/tmp/qnx-acceptance/{releases[1]}")
+                                f"/tmp/ark-rover/{releases[1]}")
         require_success(launched)
         assert f"v1 {releases[1]}" in launched.stdout
         assert checkout.run("do", "gateway:run", "--target", "qemu", "--", "--exit23").returncode == 23
@@ -393,7 +409,7 @@ def exercise_target(checkout, instance):
         updated = events(checkout.run("dev", "--target", "qemu", timeout=180))
         latest = next(event for event in updated if event["event"] == "serving")
         assert latest["revision"] == "v2" and latest["release"] != releases[1]
-        retired = f"/tmp/qnx-acceptance/{releases[1]}"
+        retired = f"/tmp/ark-rover/{releases[1]}"
         for service in ("telemetry", "gateway"):
             retired_status = subprocess.run(
                 [*host_ssh, f'kill -0 "$(cat {shlex.quote(retired + "/" + service + ".pid")})" 2>/dev/null || exit 0; exit 1'],

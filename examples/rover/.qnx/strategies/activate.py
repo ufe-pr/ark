@@ -15,7 +15,7 @@ def run(context: StrategyContext, *, connection: str, release: str) -> StrategyR
     # Service commit, readiness and retirement belong to this project's explicit activation action.
     operation = r"""
 set -e
-base=/tmp/qnx-acceptance
+base=/tmp/ark-rover
 current="$base/$1"
 old=$(cat "$base/active" 2>/dev/null || true)
 "$current/telemetry" "$current" >"$current/telemetry.log" 2>&1 </dev/null &
