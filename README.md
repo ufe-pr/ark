@@ -12,13 +12,13 @@ On Apple Silicon, install from the Homebrew tap. Homebrew installs Ark, Python, 
 brew install ufe-pr/tap/ark
 ```
 
-To install from a source checkout, use Python 3.11+ and pipx.
+To install from PyPI, use Python 3.11+ and pipx.
 
 ```sh
-pipx install .
+pipx install arkup
 ```
 
-The Python distribution is named `arkup` and installs the `ark` command. See the [GitHub releases](https://github.com/ufe-pr/ark/releases) for the wheel and source archive.
+Both install the `ark` command. From a source checkout, run `pipx install .` in the project root. See the [GitHub releases](https://github.com/ufe-pr/ark/releases) for the wheel and source archive.
 
 ## Run the demo on QNX 8.0
 
